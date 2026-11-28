@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"></head>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"></head>
 <body>
 @php
     $waNumber=preg_replace('/\D+/','',$settings['site_admin_whatsapp']);if(str_starts_with($waNumber,'0'))$waNumber='62'.substr($waNumber,1);
@@ -8,6 +8,13 @@
 <header class="site-nav"><a class="site-brand" href="#top"><span>@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo RachaqaKost">@else K @endif</span><b>RachaqaKost</b></a><nav><a href="#pilihan-kamar">Pilihan kamar</a><a href="#tentang">Tentang</a><a href="#lokasi">Lokasi</a><a class="nav-wa" href="{{ $wa() }}" target="_blank" rel="noopener">Chat WhatsApp</a></nav></header>
 <main id="top">
 <section class="hero {{ $hero?'has-photo':'' }}" @if($hero) style="--hero:url('{{ route('media.public',$hero) }}')" @endif><div class="hero-overlay"></div><div class="hero-copy"><span class="eyebrow">RACHAQAKOST</span><h1>{{ $settings['site_hero_title'] }}</h1><p>{{ $settings['site_hero_subtitle'] }}</p><div class="hero-actions"><a class="primary" href="#pilihan-kamar">Lihat pilihan kamar</a><a class="secondary" href="{{ $wa() }}" target="_blank" rel="noopener">Tanya Admin via WA</a></div></div><div class="hero-note"><span>Fleksibel</span><b>Harian · Mingguan · Bulanan</b></div></section>
+@if($promoBanner)
+<section class="promo-banner" aria-label="Promosi RachaqaKost" style="--promo-width:{{ (int)$settings['site_promo_banner_width'] }}px;--promo-ratio:{{ (int)$settings['site_promo_banner_width'] }} / {{ (int)$settings['site_promo_banner_height'] }}">
+    @if($settings['site_promo_banner_url'])<a href="{{ $settings['site_promo_banner_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Buka promosi RachaqaKost">@else<div class="promo-banner-frame">@endif
+        <img src="{{ route('media.public',$promoBanner) }}" alt="Banner promosi RachaqaKost">
+    @if($settings['site_promo_banner_url'])</a>@else</div>@endif
+</section>
+@endif
 <section class="intro" id="tentang"><span class="eyebrow">TENTANG KAMI</span><h2>Tempat pulang yang dikelola dengan perhatian.</h2><p>{{ $settings['site_about'] }}</p><div class="facility-list">@foreach(preg_split('/\r\n|\r|\n/',$settings['site_facilities']) as $facility)@if(trim($facility)!=='')<span>✓ {{ trim($facility) }}</span>@endif @endforeach</div></section>
 <section class="rooms" id="pilihan-kamar">
     <div class="section-title"><div><span class="eyebrow">PILIHAN KAMAR</span><h2>Pilih kategori sesuai kebutuhan.</h2></div><p>Harga dan kuota kamar tersinkron langsung dengan panel pengelola.</p></div>

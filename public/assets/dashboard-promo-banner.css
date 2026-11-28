@@ -1,0 +1,52 @@
+.website-promo-banner {
+    display: grid;
+    grid-template-columns: minmax(280px, 1.1fr) minmax(320px, .9fr);
+    gap: 0;
+    overflow: hidden;
+}
+
+.website-promo-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+    background: #f1f5f2;
+}
+
+.website-promo-preview img {
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--promo-admin-ratio);
+    object-fit: contain;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: #fff;
+}
+
+.website-promo-preview .website-placeholder {
+    min-height: 240px;
+    margin: 0;
+}
+
+.website-promo-preview form {
+    align-self: flex-start;
+}
+
+.website-promo-forms {
+    border-left: 1px solid var(--line);
+}
+
+.website-promo-forms > .form + .form {
+    border-top: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+    .website-promo-banner {
+        grid-template-columns: 1fr;
+    }
+
+    .website-promo-forms {
+        border-top: 1px solid var(--line);
+        border-left: 0;
+    }
+}
