@@ -7,11 +7,11 @@ html {
 }
 
 body {
-    padding-top: var(--site-header-height);
+    padding-top: 0;
 }
 
 .site-nav {
-    position: fixed;
+    position: sticky;
     z-index: 1000;
     top: 0;
     left: 0;
@@ -20,11 +20,9 @@ body {
     padding: 12px max(20px, calc((100% - 1180px) / 2));
     transform: none;
     border-bottom: 1px solid rgba(255, 255, 255, .12);
-    background: rgba(13, 47, 40, .94);
-    box-shadow: 0 10px 30px rgba(7, 31, 26, .15);
+    background: #123f37;
+    box-shadow: 0 8px 24px rgba(7, 31, 26, .18);
     color: #fff;
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
 }
 
 .site-nav .site-brand span {
