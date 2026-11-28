@@ -11,7 +11,8 @@ class HomeController extends Controller
         $settings=array_replace(WebsiteController::defaults(),AppSetting::whereIn('key',WebsiteController::SETTING_KEYS)->pluck('value','key')->all());
         $categories=RoomCategory::with(['thumbnail'=>fn($query)=>$query->metadata(),'rooms'=>fn($query)=>$query->orderBy('floor')->orderBy('number')])->withCount('rooms')->orderBy('name')->get();
         $hero=MediaFile::metadata()->where('kind','HERO')->latest()->first();
-        return view('home',compact('settings','categories','hero'));
+        $promoBanner=MediaFile::metadata()->where('kind','PROMO_BANNER')->latest()->first();
+        return view('home',compact('settings','categories','hero','promoBanner'));
     }
 
     public function category(RoomCategory $category)

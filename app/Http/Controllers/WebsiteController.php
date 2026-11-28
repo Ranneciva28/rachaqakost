@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 class WebsiteController extends Controller
 {
-    public const SETTING_KEYS=['site_hero_title','site_hero_subtitle','site_about','site_address','site_facilities','site_admin_whatsapp','site_whatsapp_message'];
+    public const SETTING_KEYS=['site_hero_title','site_hero_subtitle','site_about','site_address','site_facilities','site_admin_whatsapp','site_whatsapp_message','site_promo_banner_url','site_promo_banner_width','site_promo_banner_height','site_promo_banner_max_mb'];
 
-    public static function defaults():array{return['site_hero_title'=>'Hunian nyaman untuk keseharian yang lebih tenang.','site_hero_subtitle'=>'RachaqaKost menghadirkan kamar yang nyaman, terawat, dan mudah dijangkau.','site_about'=>'Temukan pilihan kamar sesuai kebutuhan harian, mingguan, maupun bulanan dengan pengelolaan yang responsif.','site_address'=>'Alamat RachaqaKost dapat diatur melalui panel Owner.','site_facilities'=>"Kamar nyaman\nLingkungan terawat\nPengelola responsif",'site_admin_whatsapp'=>'6282213630344','site_whatsapp_message'=>'Halo Admin RachaqaKost, saya tertarik dengan kategori {kategori}. Apakah masih tersedia?'];}
+    public static function defaults():array{return['site_hero_title'=>'Hunian nyaman untuk keseharian yang lebih tenang.','site_hero_subtitle'=>'RachaqaKost menghadirkan kamar yang nyaman, terawat, dan mudah dijangkau.','site_about'=>'Temukan pilihan kamar sesuai kebutuhan harian, mingguan, maupun bulanan dengan pengelolaan yang responsif.','site_address'=>'Alamat RachaqaKost dapat diatur melalui panel Owner.','site_facilities'=>"Kamar nyaman\nLingkungan terawat\nPengelola responsif",'site_admin_whatsapp'=>'6282213630344','site_whatsapp_message'=>'Halo Admin RachaqaKost, saya tertarik dengan kategori {kategori}. Apakah masih tersedia?','site_promo_banner_url'=>'','site_promo_banner_width'=>'1280','site_promo_banner_height'=>'360','site_promo_banner_max_mb'=>'5'];}
 
     public function updateContent(Request $request)
     {
@@ -31,6 +31,53 @@ class WebsiteController extends Controller
         $this->owner($request);$data=$request->validate(['photo'=>['required','image','mimes:jpg,jpeg,png,webp','max:5120']]);$file=$data['photo'];
         DB::transaction(function()use($file){MediaFile::where('kind','HERO')->delete();$this->createMedia($file,['kind'=>'HERO']);});
         return back()->with('success','Foto utama homepage diperbarui.');
+    }
+
+    public function updatePromoBanner(Request $request)
+    {
+        $this->owner($request);
+        $data=$request->validate([
+            'site_promo_banner_url'=>['nullable','url:http,https','max:2000'],
+            'site_promo_banner_width'=>['required','integer','min:320','max:2560'],
+            'site_promo_banner_height'=>['required','integer','min:100','max:1440'],
+            'site_promo_banner_max_mb'=>['required','integer','min:1','max:25'],
+        ],[
+            'site_promo_banner_url.url'=>'URL tujuan banner harus berupa alamat HTTP atau HTTPS yang valid.',
+            'site_promo_banner_width.min'=>'Lebar banner minimal 320 px.',
+            'site_promo_banner_width.max'=>'Lebar banner maksimal 2.560 px.',
+            'site_promo_banner_height.min'=>'Tinggi banner minimal 100 px.',
+            'site_promo_banner_height.max'=>'Tinggi banner maksimal 1.440 px.',
+            'site_promo_banner_max_mb.max'=>'Batas upload banner maksimal 25 MB.',
+        ]);
+
+        DB::transaction(function()use($data,$request){
+            foreach($data as $key=>$value)AppSetting::updateOrCreate(['key'=>$key],['value'=>(string)($value??''),'updated_by'=>$request->user()->id]);
+        });
+
+        return back()->with('success','Pengaturan ukuran dan tautan banner promosi diperbarui.');
+    }
+
+    public function uploadPromoBanner(Request $request)
+    {
+        $this->owner($request);
+        $maxMb=(int)(AppSetting::where('key','site_promo_banner_max_mb')->value('value')?:self::defaults()['site_promo_banner_max_mb']);
+        $maxMb=max(1,min(25,$maxMb));
+        $data=$request->validate([
+            'banner'=>['required','image','mimes:jpg,jpeg,png,webp','max:'.($maxMb*1024),'dimensions:min_width=320,min_height=100,max_width=6000,max_height=6000'],
+        ],[
+            'banner.required'=>'Pilih gambar banner promosi terlebih dahulu.',
+            'banner.image'=>'File banner harus berupa gambar.',
+            'banner.mimes'=>'Format banner harus JPG, PNG, atau WEBP.',
+            'banner.max'=>'Ukuran banner melebihi batas upload '.$maxMb.' MB.',
+            'banner.dimensions'=>'Dimensi gambar banner minimal 320×100 px dan maksimal 6000×6000 px.',
+        ]);
+
+        DB::transaction(function()use($data){
+            MediaFile::where('kind','PROMO_BANNER')->delete();
+            $this->createMedia($data['banner'],['kind'=>'PROMO_BANNER']);
+        });
+
+        return back()->with('success','Gambar banner promosi berhasil diperbarui.');
     }
 
     public function uploadLogo(Request $request, BrandImageService $images)
@@ -92,7 +139,7 @@ class WebsiteController extends Controller
 
     public function deleteMedia(Request $request,MediaFile $media)
     {
-        $this->owner($request);abort_unless(in_array($media->kind,['HERO','CATEGORY'],true),404);
+        $this->owner($request);abort_unless(in_array($media->kind,['HERO','CATEGORY','PROMO_BANNER'],true),404);
         DB::transaction(function()use($media){$wasThumbnail=$media->kind==='CATEGORY'&&$media->is_thumbnail;$categoryId=$media->room_category_id;$media->delete();if($wasThumbnail&&$categoryId)MediaFile::where('kind','CATEGORY')->where('room_category_id',$categoryId)->orderBy('position')->orderBy('id')->first()?->update(['is_thumbnail'=>true]);});
         return back()->with('success','Foto dihapus dari homepage.');
     }

@@ -54,6 +54,7 @@ class KostController extends Controller
             'tenantFormDrafts'=>TenantDataForm::with('tenant.room')->where('status','PENDING_APPROVAL')->latest('submitted_at')->get(),
             'formSections'=>TenantFormSection::with('fields')->orderBy('position')->orderBy('id')->get(),
             'websiteSettings'=>$this->websiteSettings(), 'homepageHero'=>MediaFile::metadata()->where('kind','HERO')->latest()->first(),
+            'homepagePromoBanner'=>MediaFile::metadata()->where('kind','PROMO_BANNER')->latest()->first(),
             'paymentTenants'=>Tenant::with('room.category')->orderByDesc('active')->orderBy('name')->get(),
             'payments'=>$payments, 'paymentFilters'=>$paymentFilters, 'paymentFilteredTotal'=>$paymentFilteredTotal,
             'expenses'=>$expenses, 'expenseFilters'=>$expenseFilters, 'expenseFilteredTotal'=>$expenseFilteredTotal,
