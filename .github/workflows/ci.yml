@@ -2,7 +2,7 @@ name: Laravel CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, cyberpanel-mariadb]
   pull_request:
     branches: [main]
 
@@ -28,6 +28,8 @@ jobs:
         run: |
           php artisan route:cache
           php artisan view:cache
+      - name: Run feature tests
+        run: php artisan test
       - name: Build production container
         run: docker build --tag rachaqakost-ci .
       - name: Smoke-test production web server

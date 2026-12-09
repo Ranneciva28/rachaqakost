@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"></head>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"><style>.daily-booking-entry{display:block;margin:18px 0;padding:14px 18px;border-radius:14px;text-align:center;background:#e2f1eb;border:1px solid #afd5c7;color:#164f42;font-weight:800;text-decoration:none}.daily-booking-entry:hover{background:#cce8dc}</style></head>
 <body>
 @php
     $waNumber=preg_replace('/\D+/','',$settings['site_admin_whatsapp']);if(str_starts_with($waNumber,'0'))$waNumber='62'.substr($waNumber,1);
@@ -24,7 +24,7 @@
     <div class="room-cards">
     @forelse($categories as $category)
         @php
-            $availableRooms=$category->rooms->where('status','KOSONG');
+            $availableRooms=$category->rooms->whereIn('id',$category->availableTodayIds);
             $availableCount=$availableRooms->count();
             $floors=collect([1,2])->merge($category->rooms->pluck('floor'))->unique()->sort()->values();
         @endphp
@@ -37,6 +37,7 @@
                     <div class="floor-quota">@foreach($floors as $floor)<span>Lantai {{ $floor }} <b>{{ $availableRooms->where('floor',$floor)->count() }}</b></span>@endforeach</div>
                 </div>
                 <div class="prices"><div><small>Harian</small><b>Rp {{ number_format($category->daily_price,0,',','.') }}</b></div><div><small>Mingguan</small><b>Rp {{ number_format($category->weekly_price,0,',','.') }}</b></div><div class="featured"><small>Bulanan</small><b>Rp {{ number_format($category->monthly_price,0,',','.') }}</b></div></div>
+                @if((float)$category->daily_price>0)<a class="daily-booking-entry" href="{{ route('daily-bookings.create',$category) }}">Cek tanggal & reservasi harian →</a>@endif
                 <div class="room-actions {{ $availableCount===0?'is-full':'' }}">
                     <a class="facility-button" href="{{ route('categories.facilities',$category) }}"><span class="facility-button-icon" aria-hidden="true">✦</span><span class="facility-button-label"><small>DETAIL KAMAR</small><b>Lihat Fasilitas</b></span><span class="facility-button-arrow" aria-hidden="true">→</span></a>
                     @if($availableCount===0)
