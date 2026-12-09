@@ -65,9 +65,11 @@ class DailyBookingTest extends TestCase
         $this->assertDatabaseHas('daily_booking_payments', ['daily_booking_id' => $booking->id, 'amount' => 300000, 'method' => 'Transfer']);
         $this->actingAs($owner)->patch(route('daily-bookings.confirm', $booking), $data)->assertSessionHasErrors('booking');
         $this->assertSame(1, DailyBookingPayment::count());
-        $financeResponse = $this->actingAs($owner)->get(route('finance'))->assertOk()
-            ->assertViewHas('bookingPaymentDetails', fn ($items) => $items->total() === 1)
-            ->assertViewHas('paymentRoomSummary', fn ($rooms) => $rooms->count() === 1);
+        $financeResponse = $this->actingAs($owner)->get(route('finance'))->assertOk();
+        $this->assertSame(1, $financeResponse->viewData('bookingPaymentDetails')->total(),
+            'Payment date: '.DailyBookingPayment::firstOrFail()->paid_at->toDateString()
+            .' / report: '.$financeResponse->viewData('from')->toDateString().'–'.$financeResponse->viewData('to')->toDateString());
+        $this->assertSame(1, $financeResponse->viewData('paymentRoomSummary')->count());
         $this->assertEquals(300000, $financeResponse->viewData('income'));
         $dashboardResponse = $this->actingAs($owner)->get(route('dashboard'))->assertOk();
         $this->assertEquals(300000, $dashboardResponse->viewData('income'));
