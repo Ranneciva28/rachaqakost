@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{AppSetting, Expense, ExpenseCategory, Maintenance, MediaFile, Payment, Room, RoomCategory, Tenant, TenantDataForm, TenantFormSection, User, WaitingListEntry, WaitingListField};
+use App\Models\{AppSetting, DailyBooking, Expense, ExpenseCategory, Maintenance, MediaFile, Payment, Room, RoomCategory, Tenant, TenantDataForm, TenantFormSection, User, WaitingListEntry, WaitingListField};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -96,7 +96,13 @@ class KostController extends Controller
     {
         $data=$request->validate(['number'=>['required','max:20',Rule::unique('rooms','number')->ignore($room)],'room_category_id'=>['required','exists:room_categories,id'],'floor'=>['required','integer','min:1','max:99'],'status'=>['required',Rule::in(['KOSONG','TERISI','MAINTENANCE'])]]);
         if($room->activeTenant()->exists()&&$data['status']==='KOSONG') return back()->withErrors(['status'=>'Check-out penghuni dulu sebelum mengosongkan kamar.']);
-        $room->update($data); return back()->with('success','Kamar diperbarui.');
+        DB::transaction(function()use($room,$data){
+            RoomCategory::whereKey($room->room_category_id)->lockForUpdate()->firstOrFail();
+            $locked=Room::findOrFail($room->id);
+            if(((int)$locked->room_category_id!==(int)$data['room_category_id']||$data['status']!=='KOSONG')&&$this->roomHasUpcomingBooking($locked))throw ValidationException::withMessages(['room'=>'Kamar punya reservasi harian aktif. Selesaikan atau pindahkan reservasi lebih dulu.']);
+            $locked->update($data);
+        });
+        return back()->with('success','Kamar diperbarui.');
     }
 
     public function destroyRoom(Request $request, Room $room)
@@ -105,6 +111,7 @@ class KostController extends Controller
         if($room->tenants()->exists())return back()->withErrors(['room'=>'Kamar memiliki data penghuni atau riwayat checkout sehingga tidak dapat dihapus.']);
         if($room->maintenances()->exists())return back()->withErrors(['room'=>'Kamar memiliki riwayat maintenance sehingga tidak dapat dihapus.']);
         if($room->importRows()->exists())return back()->withErrors(['room'=>'Kamar masih dipakai dalam batch import. Hapus draft batch terkait lebih dulu.']);
+        if($room->dailyBookings()->exists())return back()->withErrors(['room'=>'Kamar punya riwayat reservasi dan tidak dapat dihapus.']);
         $number=$room->number;
         $room->delete();
         return back()->with('success','Kamar #'.$number.' berhasil dihapus.');
@@ -113,8 +120,13 @@ class KostController extends Controller
     public function tenantIn(Request $request)
     {
         $data=$request->validate(['room_id'=>['required','exists:rooms,id'],'name'=>['required','max:120'],'phone'=>['required','max:30'],'identity_number'=>['nullable','max:40'],'move_in'=>['required','date'],'next_due'=>['required','date','after_or_equal:move_in'],'billing_cycle'=>['required',Rule::in(['DAILY','WEEKLY','MONTHLY'])]]);
-        $room=Room::with('category')->findOrFail($data['room_id']); abort_if($room->status!=='KOSONG'||$room->activeTenant()->exists(),422,'Kamar tidak tersedia.');
-        DB::transaction(function()use($data,$room){Tenant::create($data+['active'=>true]);$room->update(['status'=>'TERISI']);});
+        DB::transaction(function()use($data){
+            $categoryId=Room::whereKey($data['room_id'])->value('room_category_id');
+            RoomCategory::whereKey($categoryId)->lockForUpdate()->firstOrFail();
+            $room=Room::findOrFail($data['room_id']);
+            abort_if($room->status!=='KOSONG'||$room->activeTenant()->exists()||$this->roomHasUpcomingBooking($room),422,'Kamar tidak tersedia atau sudah dipesan untuk sewa harian.');
+            Tenant::create($data+['active'=>true]);$room->update(['status'=>'TERISI']);
+        });
         return redirect()->route('dashboard',['tab'=>'tenants'])->with('success','Penghuni check-in; kamar otomatis terisi.');
     }
 
@@ -133,7 +145,14 @@ class KostController extends Controller
         $roomChanged=(int)$tenant->room_id!==(int)$targetRoom->id;
         if($tenant->active&&$roomChanged)abort_if($targetRoom->status!=='KOSONG'||$targetRoom->activeTenant()->exists(),422,'Kamar tujuan tidak tersedia. Pilih kamar kosong.');
         if($tenant->active)$data['move_out']=null;
-        DB::transaction(function()use($tenant,$targetRoom,$roomChanged,$data){$oldRoom=$tenant->room;$tenant->update($data);if($tenant->active&&$roomChanged){$oldRoom->update(['status'=>$oldRoom->maintenances()->where('status','!=','SELESAI')->exists()?'MAINTENANCE':'KOSONG']);$targetRoom->update(['status'=>'TERISI']);}});
+        DB::transaction(function()use($tenant,$targetRoom,$roomChanged,$data){
+            if($tenant->active&&$roomChanged){
+                RoomCategory::whereKey($targetRoom->room_category_id)->lockForUpdate()->firstOrFail();
+                $targetRoom=Room::findOrFail($targetRoom->id);
+                abort_if($targetRoom->status!=='KOSONG'||$targetRoom->activeTenant()->exists()||$this->roomHasUpcomingBooking($targetRoom),422,'Kamar tujuan tidak tersedia atau sudah dipesan.');
+            }
+            $oldRoom=$tenant->room;$tenant->update($data);if($tenant->active&&$roomChanged){$oldRoom->update(['status'=>$oldRoom->maintenances()->where('status','!=','SELESAI')->exists()?'MAINTENANCE':'KOSONG']);$targetRoom->update(['status'=>'TERISI']);}
+        });
         return redirect()->route('dashboard',['tab'=>'tenants'])->with('success','Data penghuni berhasil diperbarui.');
     }
 
@@ -335,6 +354,14 @@ class KostController extends Controller
     }
 
     private function ownerOnly(Request $request):void{abort_unless($request->user()->isOwner(),403);}
+    private function roomHasUpcomingBooking(Room $room):bool
+    {
+        return DailyBooking::where('room_id',$room->id)
+            ->where('check_out','>',today()->toDateString())
+            ->where(fn($q)=>$q->where('status','CONFIRMED')
+                ->orWhere(fn($q)=>$q->whereIn('status',['PENDING','REPORTED'])->where('hold_expires_at','>',now())))
+            ->exists();
+    }
     private function websiteSettings():array
     {
         $defaults=WebsiteController::defaults();

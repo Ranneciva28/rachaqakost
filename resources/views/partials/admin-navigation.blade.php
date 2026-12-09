@@ -12,6 +12,7 @@ $navGroups=[
     <div class="brand"><span class="brandmark">@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo">@else K @endif</span><div><b>RachaqaKost</b><small>Operational OS</small></div></div>
     <nav class="nav compact-nav">
         <a href="{{ route('dashboard') }}" class="{{ $activeTab==='dashboard'?'active':'' }}"><span class="ico">⌂</span>Ringkasan</a>
+        <a href="{{ route('daily-bookings.admin') }}"><span class="ico">▣</span>Reservasi Harian</a>
         @foreach($navGroups as $groupLabel=>$items)
             @php($visibleItems=collect($items)->reject(fn($item,$key)=>in_array($key,$ownerOnlyTabs,true)&&!auth()->user()->isOwner()))
             @if($visibleItems->isNotEmpty())
@@ -42,6 +43,7 @@ $navGroups=[
     <div class="mobile-nav-user"><span>{{ strtoupper(substr(auth()->user()->name,0,1)) }}</span><div><b>{{ auth()->user()->name }}</b><small>{{ auth()->user()->role==='OWNER'?'Owner / Admin':'Penjaga Kos' }}</small></div></div>
     <nav class="mobile-nav-content" aria-label="Navigasi utama">
         <a href="{{ route('dashboard') }}" class="mobile-nav-home {{ $activeTab==='dashboard'?'active':'' }}"><span class="ico">⌂</span><span><b>Ringkasan</b><small>Dashboard operasional kost</small></span></a>
+        <a href="{{ route('daily-bookings.admin') }}" class="mobile-nav-home"><span class="ico">▣</span><span><b>Reservasi Harian</b><small>Kalender dan verifikasi pembayaran</small></span></a>
         @foreach($navGroups as $groupLabel=>$items)
             @php($visibleItems=collect($items)->reject(fn($item,$key)=>in_array($key,$ownerOnlyTabs,true)&&!auth()->user()->isOwner()))
             @if($visibleItems->isNotEmpty())
