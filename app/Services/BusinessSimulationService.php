@@ -51,7 +51,7 @@ class BusinessSimulationService
         $from = $month->copy()->startOfMonth();
         $to = $month->copy()->endOfMonth();
         $payments = Payment::whereBetween('paid_at', [$from->toDateString(), $to->toDateString()]);
-        $bookingPayments = \App\Models\DailyBookingPayment::whereBetween('paid_at', [$from->toDateString(), $to->toDateString()]);
+        $bookingPayments = \App\Models\DailyBookingPayment::whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString());
         $expenses = Expense::whereBetween('spent_at', [$from->toDateString(), $to->toDateString()]);
 
         return [

@@ -16,7 +16,7 @@ class FinanceController extends Controller
 
         [$from, $to] = $this->reportRange($request);
         $paymentRecords = Payment::whereBetween('paid_at', [$from->toDateString(), $to->toDateString()])->get(['amount', 'paid_at']);
-        $bookingRecords = DailyBookingPayment::whereBetween('paid_at', [$from->toDateString(), $to->toDateString()])->get(['amount', 'paid_at']);
+        $bookingRecords = DailyBookingPayment::whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString())->get(['amount', 'paid_at']);
         $expenseRecords = Expense::whereBetween('spent_at', [$from->toDateString(), $to->toDateString()])->get(['amount', 'spent_at', 'category']);
         $categoryMap = ExpenseCategory::all()->keyBy('name');
 
@@ -52,7 +52,7 @@ class FinanceController extends Controller
         $previousTo = $from->copy()->subDay()->endOfDay();
         $previousFrom = $previousTo->copy()->subDays($days - 1)->startOfDay();
         $previousIncome = (float) Payment::whereBetween('paid_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->sum('amount')
-            + (float) DailyBookingPayment::whereBetween('paid_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->sum('amount');
+            + (float) DailyBookingPayment::whereDate('paid_at', '>=', $previousFrom->toDateString())->whereDate('paid_at', '<=', $previousTo->toDateString())->sum('amount');
         $previousExpenses = Expense::whereBetween('spent_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->get(['amount', 'category']);
         $previousExpenseTotal = (float) $previousExpenses->sum('amount');
         $previousNetProfit = $previousIncome - $previousExpenseTotal;
@@ -88,7 +88,7 @@ class FinanceController extends Controller
         $bookingRoomSummary = DailyBookingPayment::query()
             ->join('daily_bookings', 'daily_bookings.id', '=', 'daily_booking_payments.daily_booking_id')
             ->join('rooms', 'rooms.id', '=', 'daily_bookings.room_id')
-            ->whereBetween('daily_booking_payments.paid_at', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('daily_booking_payments.paid_at', '>=', $from->toDateString())->whereDate('daily_booking_payments.paid_at', '<=', $to->toDateString())
             ->groupBy('rooms.id', 'rooms.number')
             ->get([
                 'rooms.id as room_id',
@@ -130,7 +130,7 @@ class FinanceController extends Controller
 
         $bookingDetailQuery = DailyBookingPayment::query()
             ->with(['booking.room', 'recorder'])
-            ->whereBetween('paid_at', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString())
             ->when($selectedPaymentRoom, fn ($query) => $query->whereHas('booking',
                 fn ($bookingQuery) => $bookingQuery->where('room_id', $selectedPaymentRoom)));
         $paymentDetailTotal += (float) (clone $bookingDetailQuery)->sum('amount');

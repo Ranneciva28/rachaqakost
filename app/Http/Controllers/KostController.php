@@ -24,7 +24,7 @@ class KostController extends Controller
         [$cashflow, $cashflowGranularity] = $this->cashflowSeries($cashflowFrom, $cashflowTo);
         $incomeQuery = Payment::whereBetween('paid_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
         $expenseQuery = Expense::whereBetween('spent_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
-        $bookingIncomeQuery = DailyBookingPayment::whereBetween('paid_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
+        $bookingIncomeQuery = DailyBookingPayment::whereDate('paid_at','>=',$reportFrom->toDateString())->whereDate('paid_at','<=',$reportTo->toDateString());
         $income = (float) (clone $incomeQuery)->sum('amount') + (float) (clone $bookingIncomeQuery)->sum('amount');
         $expenseTotal = (float) (clone $expenseQuery)->sum('amount');
         $activeTab = $request->string('tab')->value() ?: 'dashboard';
@@ -379,7 +379,7 @@ class KostController extends Controller
     private function cashflowSeries(Carbon $from,Carbon $to):array
     {
         $payments=Payment::whereBetween('paid_at',[$from->toDateString(),$to->toDateString()])->get(['amount','paid_at']);
-        $bookingPayments=DailyBookingPayment::whereBetween('paid_at',[$from->toDateString(),$to->toDateString()])->get(['amount','paid_at']);
+        $bookingPayments=DailyBookingPayment::whereDate('paid_at','>=',$from->toDateString())->whereDate('paid_at','<=',$to->toDateString())->get(['amount','paid_at']);
         $expenses=Expense::whereBetween('spent_at',[$from->toDateString(),$to->toDateString()])->get(['amount','spent_at']);
         $days=$from->diffInDays($to)+1;
         $granularity=$days<=31?'Harian':($days<=120?'Mingguan':'Bulanan');
