@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{Expense, ExpenseCategory, Payment};
+use App\Models\{DailyBookingPayment, Expense, ExpenseCategory, Payment};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -16,10 +16,11 @@ class FinanceController extends Controller
 
         [$from, $to] = $this->reportRange($request);
         $paymentRecords = Payment::whereBetween('paid_at', [$from->toDateString(), $to->toDateString()])->get(['amount', 'paid_at']);
+        $bookingRecords = DailyBookingPayment::whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString())->get(['amount', 'paid_at']);
         $expenseRecords = Expense::whereBetween('spent_at', [$from->toDateString(), $to->toDateString()])->get(['amount', 'spent_at', 'category']);
         $categoryMap = ExpenseCategory::all()->keyBy('name');
 
-        $income = (float) $paymentRecords->sum('amount');
+        $income = (float) $paymentRecords->sum('amount') + (float) $bookingRecords->sum('amount');
         $expenseTotal = (float) $expenseRecords->sum('amount');
         $directExpense = (float) $expenseRecords->filter(
             fn (Expense $expense) => $categoryMap->get($expense->category)?->cost_type === 'DIRECT'
@@ -50,7 +51,8 @@ class FinanceController extends Controller
         $days = $from->diffInDays($to) + 1;
         $previousTo = $from->copy()->subDay()->endOfDay();
         $previousFrom = $previousTo->copy()->subDays($days - 1)->startOfDay();
-        $previousIncome = (float) Payment::whereBetween('paid_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->sum('amount');
+        $previousIncome = (float) Payment::whereBetween('paid_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->sum('amount')
+            + (float) DailyBookingPayment::whereDate('paid_at', '>=', $previousFrom->toDateString())->whereDate('paid_at', '<=', $previousTo->toDateString())->sum('amount');
         $previousExpenses = Expense::whereBetween('spent_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->get(['amount', 'category']);
         $previousExpenseTotal = (float) $previousExpenses->sum('amount');
         $previousNetProfit = $previousIncome - $previousExpenseTotal;
@@ -68,7 +70,7 @@ class FinanceController extends Controller
             ['label'=>'Total fixed cost', 'money'=>$fixedExpense, 'help'=>($expenseTotal > 0 ? number_format($fixedExpense / $expenseTotal * 100, 1, ',', '.').'%' : '0%').' dari seluruh pengeluaran'],
         ];
 
-        $trend = $this->trend($from, $to, $paymentRecords, $expenseRecords);
+        $trend = $this->trend($from, $to, $paymentRecords, $bookingRecords, $expenseRecords);
 
         $paymentRoomSummary = Payment::query()
             ->join('tenants', 'tenants.id', '=', 'payments.tenant_id')
@@ -82,6 +84,26 @@ class FinanceController extends Controller
                 DB::raw('COUNT(payments.id) as transaction_count'),
                 DB::raw('SUM(payments.amount) as total_amount'),
             ]);
+
+        $bookingRoomSummary = DailyBookingPayment::query()
+            ->join('daily_bookings', 'daily_bookings.id', '=', 'daily_booking_payments.daily_booking_id')
+            ->join('rooms', 'rooms.id', '=', 'daily_bookings.room_id')
+            ->whereDate('daily_booking_payments.paid_at', '>=', $from->toDateString())->whereDate('daily_booking_payments.paid_at', '<=', $to->toDateString())
+            ->groupBy('rooms.id', 'rooms.number')
+            ->get([
+                'rooms.id as room_id',
+                'rooms.number as room_number',
+                DB::raw('COUNT(daily_booking_payments.id) as transaction_count'),
+                DB::raw('SUM(daily_booking_payments.amount) as total_amount'),
+            ]);
+        foreach ($bookingRoomSummary as $room) {
+            $existing = $paymentRoomSummary->firstWhere('room_id', $room->room_id);
+            if ($existing) {
+                $existing->transaction_count += $room->transaction_count;
+                $existing->total_amount += $room->total_amount;
+            } else $paymentRoomSummary->push($room);
+        }
+        $paymentRoomSummary = $paymentRoomSummary->sortBy('room_number')->values();
 
         $selectedPaymentRoom = $request->integer('payment_room') ?: null;
         if ($selectedPaymentRoom && ! $paymentRoomSummary->contains('room_id', $selectedPaymentRoom)) {
@@ -106,6 +128,15 @@ class FinanceController extends Controller
             ->paginate(100, ['*'], 'payment_page')
             ->withQueryString();
 
+        $bookingDetailQuery = DailyBookingPayment::query()
+            ->with(['booking.room', 'recorder'])
+            ->whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString())
+            ->when($selectedPaymentRoom, fn ($query) => $query->whereHas('booking',
+                fn ($bookingQuery) => $bookingQuery->where('room_id', $selectedPaymentRoom)));
+        $paymentDetailTotal += (float) (clone $bookingDetailQuery)->sum('amount');
+        $bookingPaymentDetails = $bookingDetailQuery->orderByDesc('paid_at')->orderByDesc('id')
+            ->paginate(100, ['*'], 'booking_page')->withQueryString();
+
         return view('finance', [
             'from'=>$from,
             'to'=>$to,
@@ -117,7 +148,7 @@ class FinanceController extends Controller
             'operatingExpense'=>$operatingExpense,
             'grossProfit'=>$grossProfit,
             'netProfit'=>$netProfit,
-            'incomeTransactions'=>$paymentRecords->count(),
+            'incomeTransactions'=>$paymentRecords->count()+$bookingRecords->count(),
             'expenseTransactions'=>$expenseRecords->count(),
             'categories'=>$categories,
             'largestCategory'=>$categories->first(),
@@ -126,6 +157,7 @@ class FinanceController extends Controller
             'maxTrend'=>max(1, (float) $trend->flatMap(fn ($point) => [$point['income'], $point['expense']])->max()),
             'paymentRoomSummary'=>$paymentRoomSummary,
             'paymentDetails'=>$paymentDetails,
+            'bookingPaymentDetails'=>$bookingPaymentDetails,
             'paymentDetailTotal'=>$paymentDetailTotal,
             'selectedPaymentRoom'=>$selectedPaymentRoom,
             'selectedPaymentRoomNumber'=>$selectedPaymentRoomNumber,
@@ -151,7 +183,7 @@ class FinanceController extends Controller
         return [$from, $to];
     }
 
-    private function trend(Carbon $from, Carbon $to, Collection $payments, Collection $expenses): Collection
+    private function trend(Carbon $from, Carbon $to, Collection $payments, Collection $bookingPayments, Collection $expenses): Collection
     {
         $days = $from->diffInDays($to) + 1;
         $mode = $days <= 31 ? 'day' : ($days <= 180 ? 'week' : 'month');
@@ -167,7 +199,8 @@ class FinanceController extends Controller
             };
             if ($end->gt($to)) $end = $to->copy();
 
-            $income = (float) $payments->filter(fn (Payment $payment) => $payment->paid_at->betweenIncluded($start, $end))->sum('amount');
+            $income = (float) $payments->filter(fn (Payment $payment) => $payment->paid_at->betweenIncluded($start, $end))->sum('amount')
+                + (float) $bookingPayments->filter(fn (DailyBookingPayment $payment) => $payment->paid_at->betweenIncluded($start, $end))->sum('amount');
             $expense = (float) $expenses->filter(fn (Expense $item) => $item->spent_at->betweenIncluded($start, $end))->sum('amount');
             $label = match ($mode) {
                 'day' => $start->translatedFormat('d M'),

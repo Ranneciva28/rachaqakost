@@ -114,6 +114,14 @@ $occupied=$rooms->where('status','TERISI')->count();$empty=$rooms->where('status
 
 @if($activeTab==='payments')
 @include('partials.payment-ledger')
+<section class="sectionhead"><div><h2>Pembayaran reservasi harian</h2><p>Transaksi ini tercatat otomatis setelah admin memverifikasi dana. Filter di atas juga berlaku untuk daftar ini.</p></div></section>
+<div class="ledger-result-summary"><span><b>{{ number_format($bookingPayments->total(),0,',','.') }}</b> reservasi ditemukan</span><span>Total <b>Rp {{ number_format($bookingPaymentFilteredTotal,0,',','.') }}</b></span></div>
+<article class="panel tablewrap"><table class="table"><thead><tr><th>Tanggal</th><th>Referensi / Tamu</th><th>Kamar</th><th>Menginap</th><th>Metode</th><th>Pencatat</th><th>Nominal</th></tr></thead><tbody>
+@forelse($bookingPayments as $bp)
+<tr><td>{{ $bp->paid_at->format('d M Y') }}</td><td><strong>{{ $bp->booking->reference }}</strong><small>{{ $bp->booking->guest_name }}</small></td><td>#{{ $bp->booking->room->number }}</td><td>{{ $bp->booking->check_in->format('d M Y') }}–{{ $bp->booking->check_out->format('d M Y') }}</td><td>{{ $bp->method }}</td><td>{{ $bp->recorder->name }}</td><td><strong>Rp {{ number_format($bp->amount,0,',','.') }}</strong></td></tr>
+@empty<tr><td colspan="7" class="empty">Belum ada pembayaran reservasi harian dalam filter ini.</td></tr>@endforelse
+</tbody></table></article>
+<x-ledger-pagination :paginator="$bookingPayments" />
 @endif
 
 @if($activeTab==='expenses')

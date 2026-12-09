@@ -120,7 +120,7 @@ $comparisonText=function($value,$inverse=false){
             </div>
 
             <article class="panel payment-detail-panel">
-                <div class="panelhead"><div><h2>Transaksi pembayaran</h2><p>{{ $selectedPaymentRoomNumber ? 'Kamar #'.$selectedPaymentRoomNumber : 'Semua kamar' }} · berdasarkan tanggal uang diterima</p></div><div class="payment-detail-total"><small>{{ number_format($paymentDetails->total(),0,',','.') }} transaksi</small><strong>Rp {{ number_format($paymentDetailTotal,0,',','.') }}</strong></div></div>
+                <div class="panelhead"><div><h2>Transaksi pembayaran</h2><p>{{ $selectedPaymentRoomNumber ? 'Kamar #'.$selectedPaymentRoomNumber : 'Semua kamar' }} · berdasarkan tanggal uang diterima; termasuk reservasi harian.</p></div><div class="payment-detail-total"><small>{{ number_format($paymentDetails->total()+$bookingPaymentDetails->total(),0,',','.') }} transaksi</small><strong>Rp {{ number_format($paymentDetailTotal,0,',','.') }}</strong></div></div>
                 <div class="tablewrap"><table class="table payment-detail-table"><thead><tr><th>Tanggal masuk</th><th>Kamar</th><th>Penghuni</th><th>Periode sewa</th><th>Metode</th><th>Nominal</th></tr></thead><tbody>
                     @forelse($paymentDetails as $payment)
                         <tr><td><strong>{{ $payment->paid_at->translatedFormat('d M Y') }}</strong><small>{{ $payment->is_historical?'Pembayaran historis':'Pembayaran reguler' }}</small></td><td><span class="room-number-pill">#{{ $payment->tenant->room->number }}</span></td><td><strong>{{ $payment->tenant->name }}</strong></td><td><strong>{{ $payment->period }}</strong><small>{{ match($payment->billing_cycle){'DAILY'=>'Harian','WEEKLY'=>'Mingguan',default=>'Bulanan'} }} · {{ $payment->period_count }} periode</small></td><td><span class="badge gray">{{ $payment->method }}</span></td><td><strong>Rp {{ number_format($payment->amount,0,',','.') }}</strong></td></tr>
@@ -130,6 +130,15 @@ $comparisonText=function($value,$inverse=false){
                 </tbody></table></div>
             </article>
             <x-ledger-pagination :paginator="$paymentDetails" />
+            <article class="panel payment-detail-panel" style="margin-top:18px">
+                <div class="panelhead"><div><h2>Pembayaran reservasi harian</h2><p>Dicatat sekali saat admin memverifikasi dana masuk.</p></div></div>
+                <div class="tablewrap"><table class="table payment-detail-table"><thead><tr><th>Tanggal masuk</th><th>Kamar</th><th>Pemesan</th><th>Tanggal menginap</th><th>Metode</th><th>Nominal</th></tr></thead><tbody>
+                    @forelse($bookingPaymentDetails as $payment)
+                    <tr><td>{{ $payment->paid_at->translatedFormat('d M Y') }}</td><td><span class="room-number-pill">#{{ $payment->booking->room->number }}</span></td><td><strong>{{ $payment->booking->guest_name }}</strong><small>{{ $payment->booking->reference }}</small></td><td>{{ $payment->booking->check_in->format('d M Y') }}–{{ $payment->booking->check_out->format('d M Y') }}</td><td><span class="badge gray">{{ $payment->method }}</span></td><td><strong>Rp {{ number_format($payment->amount,0,',','.') }}</strong></td></tr>
+                    @empty<tr><td colspan="6" class="empty">Belum ada pembayaran reservasi harian dalam filter ini.</td></tr>@endforelse
+                </tbody></table></div>
+            </article>
+            <x-ledger-pagination :paginator="$bookingPaymentDetails" />
         </section>
 
         <section class="finance-ratio-section">

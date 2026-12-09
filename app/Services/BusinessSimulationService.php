@@ -51,6 +51,7 @@ class BusinessSimulationService
         $from = $month->copy()->startOfMonth();
         $to = $month->copy()->endOfMonth();
         $payments = Payment::whereBetween('paid_at', [$from->toDateString(), $to->toDateString()]);
+        $bookingPayments = \App\Models\DailyBookingPayment::whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString());
         $expenses = Expense::whereBetween('spent_at', [$from->toDateString(), $to->toDateString()]);
 
         return [
@@ -58,9 +59,9 @@ class BusinessSimulationService
             'label' => $from->translatedFormat('F Y'),
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
-            'revenue' => (float) (clone $payments)->sum('amount'),
+            'revenue' => (float) (clone $payments)->sum('amount') + (float) (clone $bookingPayments)->sum('amount'),
             'expense' => (float) (clone $expenses)->sum('amount'),
-            'payment_count' => (clone $payments)->count(),
+            'payment_count' => (clone $payments)->count() + (clone $bookingPayments)->count(),
             'expense_count' => (clone $expenses)->count(),
         ];
     }
