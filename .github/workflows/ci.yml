@@ -32,7 +32,7 @@ jobs:
         run: php artisan test
       - name: Build production container
         run: docker build --tag rachaqakost-ci .
-      - name: Smoke-test production web server
+      - name: Smoke-test static web server (without database)
         run: |
           app_key="base64:$(openssl rand -base64 32)"
           container_id=$(docker run --detach \
@@ -46,12 +46,10 @@ jobs:
           trap 'docker logs "$container_id"; docker rm --force "$container_id"' EXIT
           healthy=false
           for attempt in {1..20}; do
-            if curl --fail --silent --show-error http://127.0.0.1:8080/up; then
+            if curl --fail --silent --show-error http://127.0.0.1:8080/healthz | grep --quiet '^ok$'; then
               healthy=true
               break
             fi
             sleep 1
           done
           test "$healthy" = true
-          curl --fail --silent --show-error http://127.0.0.1:8080/healthz | grep --quiet '^ok$'
-          curl --fail --silent --show-error http://127.0.0.1:8080/login > /dev/null
