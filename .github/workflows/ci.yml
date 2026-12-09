@@ -2,9 +2,9 @@ name: Laravel CI
 
 on:
   push:
-    branches: [main, cyberpanel-mariadb]
+    branches: [main, cyberpanel-mariadb, feat/daily-booking-20261209]
   pull_request:
-    branches: [main]
+    branches: [main, cyberpanel-mariadb]
 
 jobs:
   validate:
