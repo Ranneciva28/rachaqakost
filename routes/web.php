@@ -7,7 +7,7 @@ Route::get('/reservasi-harian/{category}',[DailyBookingController::class,'show']
 Route::get('/reservasi-harian/{category}/kalender',[DailyBookingController::class,'availability'])->whereNumber('category')->middleware('throttle:60,1')->name('daily-bookings.availability');
 Route::post('/reservasi-harian/{category}',[DailyBookingController::class,'store'])->whereNumber('category')->middleware('throttle:3,10')->name('daily-bookings.store');
 Route::get('/reservasi/status/{token}',[DailyBookingController::class,'status'])->middleware('throttle:30,1')->name('daily-bookings.status');
-Route::post('/reservasi/status/{token}/konfirmasi-bayar',[DailyBookingController::class,'reportPayment'])->middleware('throttle:5,10')->name('daily-bookings.report-payment');
+Route::post('/reservasi/status/{token}/lakukan-pembayaran',[DailyBookingController::class,'paymentInquiry'])->middleware('throttle:5,10')->name('daily-bookings.payment-inquiry');
 Route::get('/waiting-list/{category}',[WaitingListController::class,'show'])->whereNumber('category')->middleware('throttle:60,1')->name('waiting-list.show');
 Route::post('/waiting-list/{category}',[WaitingListController::class,'store'])->whereNumber('category')->middleware('throttle:5,10')->name('waiting-list.store');
 Route::get('/formpenghuni/{token}',[TenantDataFormController::class,'publicShow'])->middleware('throttle:60,1')->name('tenant-form.public');

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{AppSetting, DailyBooking, Expense, ExpenseCategory, Maintenance, MediaFile, Payment, Room, RoomCategory, Tenant, TenantDataForm, TenantFormSection, User, WaitingListEntry, WaitingListField};
+use App\Models\{AppSetting, DailyBooking, DailyBookingPayment, Expense, ExpenseCategory, Maintenance, MediaFile, Payment, Room, RoomCategory, Tenant, TenantDataForm, TenantFormSection, User, WaitingListEntry, WaitingListField};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +24,8 @@ class KostController extends Controller
         [$cashflow, $cashflowGranularity] = $this->cashflowSeries($cashflowFrom, $cashflowTo);
         $incomeQuery = Payment::whereBetween('paid_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
         $expenseQuery = Expense::whereBetween('spent_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
-        $income = (float) (clone $incomeQuery)->sum('amount');
+        $bookingIncomeQuery = DailyBookingPayment::whereBetween('paid_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
+        $income = (float) (clone $incomeQuery)->sum('amount') + (float) (clone $bookingIncomeQuery)->sum('amount');
         $expenseTotal = (float) (clone $expenseQuery)->sum('amount');
         $activeTab = $request->string('tab')->value() ?: 'dashboard';
         $allowed = ['dashboard','rooms','tenants','form-drafts','form-builder','waiting-list','payments','expenses','maintenance','website','users'];
@@ -32,8 +33,11 @@ class KostController extends Controller
         if (!in_array($activeTab, $allowed, true) || (in_array($activeTab,$ownerTabs,true) && !$request->user()->isOwner())) $activeTab = 'dashboard';
         $paymentFilters=$ledger->paymentFilters($request);
         $expenseFilters=$ledger->expenseFilters($request);
-        $payments=collect();$expenses=collect();$paymentFilteredTotal=0.0;$expenseFilteredTotal=0.0;
-        if($activeTab==='payments')[$payments,$paymentFilteredTotal]=$ledger->payments($paymentFilters);
+        $payments=collect();$bookingPayments=collect();$expenses=collect();$paymentFilteredTotal=0.0;$bookingPaymentFilteredTotal=0.0;$expenseFilteredTotal=0.0;
+        if($activeTab==='payments'){
+            [$payments,$paymentFilteredTotal]=$ledger->payments($paymentFilters);
+            [$bookingPayments,$bookingPaymentFilteredTotal]=$ledger->bookingPayments($paymentFilters);
+        }
         if($activeTab==='expenses')[$expenses,$expenseFilteredTotal]=$ledger->expenses($expenseFilters);
         $waitingStatus=$request->string('waiting_status')->value()?:'ACTIVE';
         $waitingFrom=$request->string('waiting_from')->value();$waitingTo=$request->string('waiting_to')->value();
@@ -56,13 +60,13 @@ class KostController extends Controller
             'websiteSettings'=>$this->websiteSettings(), 'homepageHero'=>MediaFile::metadata()->where('kind','HERO')->latest()->first(),
             'homepagePromoBanner'=>MediaFile::metadata()->where('kind','PROMO_BANNER')->latest()->first(),
             'paymentTenants'=>Tenant::with('room.category')->orderByDesc('active')->orderBy('name')->get(),
-            'payments'=>$payments, 'paymentFilters'=>$paymentFilters, 'paymentFilteredTotal'=>$paymentFilteredTotal,
+            'payments'=>$payments, 'bookingPayments'=>$bookingPayments, 'paymentFilters'=>$paymentFilters, 'paymentFilteredTotal'=>$paymentFilteredTotal, 'bookingPaymentFilteredTotal'=>$bookingPaymentFilteredTotal,
             'expenses'=>$expenses, 'expenseFilters'=>$expenseFilters, 'expenseFilteredTotal'=>$expenseFilteredTotal,
             'ledgerPageSizes'=>LedgerTableService::PAGE_SIZES,
             'expenseCategories'=>ExpenseCategory::orderByDesc('is_system')->orderBy('name')->get(),
             'maintenances'=>Maintenance::with(['room','recorder'])->latest('reported_at')->get(),
             'income'=>$income, 'expenseTotal'=>$expenseTotal, 'profit'=>$income-$expenseTotal,
-            'incomeTransactionCount'=>(clone $incomeQuery)->count(), 'expenseTransactionCount'=>(clone $expenseQuery)->count(),
+            'incomeTransactionCount'=>(clone $incomeQuery)->count()+(clone $bookingIncomeQuery)->count(), 'expenseTransactionCount'=>(clone $expenseQuery)->count(),
             'reportFrom'=>$reportFrom, 'reportTo'=>$reportTo,
             'cashflowFrom'=>$cashflowFrom, 'cashflowTo'=>$cashflowTo, 'cashflowGranularity'=>$cashflowGranularity,
             'dueSoon'=>$tenants->filter(fn(Tenant $t)=>$t->next_due->lte(now()->addDays(7))),
@@ -372,7 +376,24 @@ class KostController extends Controller
     private function expenseCategoryData(Request $request,?ExpenseCategory $category=null):array{return $request->validate(['name'=>['required','max:60',Rule::unique('expense_categories','name')->ignore($category)],'color'=>['required','regex:/^#[0-9A-Fa-f]{6}$/'],'cost_type'=>['required',Rule::in(['DIRECT','OPERATING'])],'cost_behavior'=>['required',Rule::in(['VARIABLE','FIXED'])]]);}
     private function reportRange(Request $request):array{$from=$request->string('from')->value();$to=$request->string('to')->value();$from=Carbon::hasFormat($from,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$from)->startOfDay():now()->startOfMonth();$to=Carbon::hasFormat($to,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$to)->endOfDay():now()->endOfDay();if($from->gt($to))[$from,$to]=[$to->copy()->startOfDay(),$from->copy()->endOfDay()];return[$from,$to];}
     private function cashflowRange(Request $request):array{$from=$request->string('cashflow_from')->value();$to=$request->string('cashflow_to')->value();$from=Carbon::hasFormat($from,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$from)->startOfDay():now()->subMonths(5)->startOfMonth();$to=Carbon::hasFormat($to,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$to)->endOfDay():now()->endOfDay();if($from->gt($to))[$from,$to]=[$to->copy()->startOfDay(),$from->copy()->endOfDay()];$latest=$from->copy()->addYear()->subDay()->endOfDay();if($to->gt($latest))$to=$latest;return[$from,$to];}
-    private function cashflowSeries(Carbon $from,Carbon $to):array{$payments=Payment::whereBetween('paid_at',[$from->toDateString(),$to->toDateString()])->get(['amount','paid_at']);$expenses=Expense::whereBetween('spent_at',[$from->toDateString(),$to->toDateString()])->get(['amount','spent_at']);$days=$from->diffInDays($to)+1;$granularity=$days<=31?'Harian':($days<=120?'Mingguan':'Bulanan');$points=collect();$cursor=$from->copy()->startOfDay();while($cursor->lte($to)){if($granularity==='Harian'){$start=$cursor->copy();$end=$cursor->copy()->endOfDay();$label=$start->translatedFormat('d M');$cursor->addDay();}elseif($granularity==='Mingguan'){$start=$cursor->copy();$end=$cursor->copy()->addDays(6)->endOfDay()->min($to);$label=$start->translatedFormat('d M').'–'.$end->translatedFormat('d M');$cursor=$end->copy()->addDay()->startOfDay();}else{$start=$cursor->copy();$end=$cursor->copy()->endOfMonth()->min($to);$label=$start->translatedFormat('M Y');$cursor=$end->copy()->addDay()->startOfDay();}$points->push(['label'=>$label,'income'=>(float)$payments->filter(fn(Payment $payment)=>$payment->paid_at->betweenIncluded($start,$end))->sum('amount'),'expense'=>(float)$expenses->filter(fn(Expense $expense)=>$expense->spent_at->betweenIncluded($start,$end))->sum('amount')]);}return[$points,$granularity];}
+    private function cashflowSeries(Carbon $from,Carbon $to):array
+    {
+        $payments=Payment::whereBetween('paid_at',[$from->toDateString(),$to->toDateString()])->get(['amount','paid_at']);
+        $bookingPayments=DailyBookingPayment::whereBetween('paid_at',[$from->toDateString(),$to->toDateString()])->get(['amount','paid_at']);
+        $expenses=Expense::whereBetween('spent_at',[$from->toDateString(),$to->toDateString()])->get(['amount','spent_at']);
+        $days=$from->diffInDays($to)+1;
+        $granularity=$days<=31?'Harian':($days<=120?'Mingguan':'Bulanan');
+        $points=collect();$cursor=$from->copy()->startOfDay();
+        while($cursor->lte($to)){
+            if($granularity==='Harian'){$start=$cursor->copy();$end=$cursor->copy()->endOfDay();$label=$start->translatedFormat('d M');$cursor->addDay();}
+            elseif($granularity==='Mingguan'){$start=$cursor->copy();$end=$cursor->copy()->addDays(6)->endOfDay()->min($to);$label=$start->translatedFormat('d M').'–'.$end->translatedFormat('d M');$cursor=$end->copy()->addDay()->startOfDay();}
+            else{$start=$cursor->copy();$end=$cursor->copy()->endOfMonth()->min($to);$label=$start->translatedFormat('M Y');$cursor=$end->copy()->addDay()->startOfDay();}
+            $income=(float)$payments->filter(fn(Payment $payment)=>$payment->paid_at->betweenIncluded($start,$end))->sum('amount')
+                +(float)$bookingPayments->filter(fn(DailyBookingPayment $payment)=>$payment->paid_at->betweenIncluded($start,$end))->sum('amount');
+            $points->push(['label'=>$label,'income'=>$income,'expense'=>(float)$expenses->filter(fn(Expense $expense)=>$expense->spent_at->betweenIncluded($start,$end))->sum('amount')]);
+        }
+        return[$points,$granularity];
+    }
     private function normalizeCurrencyFields(Request $request,array $fields):void{foreach($fields as $field){if($request->filled($field))$request->merge([$field=>preg_replace('/\D+/','',(string)$request->input($field))]);}}
     private function paymentPeriod(Carbon $start,string $cycle,int $count):array
     {

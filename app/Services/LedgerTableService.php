@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\{Expense, ExpenseCategory, Payment};
+use App\Models\{DailyBookingPayment, Expense, ExpenseCategory, Payment};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +75,30 @@ class LedgerTableService
         $paginator = $query->orderByDesc('paid_at')->orderByDesc('id')
             ->paginate($filters['per_page'], ['*'], 'payment_page')->withQueryString();
 
+        return [$paginator, $totalAmount];
+    }
+
+    public function bookingPayments(array $filters): array
+    {
+        $query = DailyBookingPayment::query()->with(['booking.room', 'recorder']);
+        if ($filters['search']) {
+            $like = $this->like($filters['search']);
+            $operator = $this->likeOperator();
+            $query->where(function ($q) use ($like, $operator) {
+                $q->whereHas('booking', fn ($booking) => $booking->where('reference', $operator, $like)
+                    ->orWhere('guest_name', $operator, $like)
+                    ->orWhereHas('room', fn ($room) => $room->where('number', $operator, $like)))
+                    ->orWhereHas('recorder', fn ($user) => $user->where('name', $operator, $like));
+            });
+        }
+        $this->dateRange($query, 'paid_at', $filters['from'], $filters['to']);
+        $this->amountRange($query, $filters['min'], $filters['max']);
+        if ($filters['method']) $query->where('method', $filters['method']);
+        if ($filters['cycle'] && $filters['cycle'] !== 'DAILY') $query->whereRaw('1 = 0');
+        if ($filters['kind'] === 'HISTORICAL' || $filters['source'] === 'IMPORT') $query->whereRaw('1 = 0');
+        $totalAmount = (float) (clone $query)->sum('amount');
+        $paginator = $query->orderByDesc('paid_at')->orderByDesc('id')
+            ->paginate($filters['per_page'], ['*'], 'booking_payment_page')->withQueryString();
         return [$paginator, $totalAmount];
     }
 

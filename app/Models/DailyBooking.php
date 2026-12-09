@@ -12,6 +12,7 @@ class DailyBooking extends Model
 
     public function category() { return $this->belongsTo(RoomCategory::class, 'room_category_id'); }
     public function room() { return $this->belongsTo(Room::class); }
+    public function payment() { return $this->hasOne(DailyBookingPayment::class); }
 
     public function isBlocking(): bool
     {
