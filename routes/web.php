@@ -15,6 +15,10 @@ Route::post('/formpenghuni/{token}',[TenantDataFormController::class,'publicSubm
 Route::middleware('guest')->group(function(){Route::get('/login',[AuthController::class,'create'])->name('login');Route::post('/login',[AuthController::class,'store'])->middleware('throttle:6,1');});
 Route::middleware('auth')->group(function(){
  Route::get('/reservasi-admin',[DailyBookingController::class,'adminIndex'])->name('daily-bookings.admin');
+ Route::get('/reservasi-admin/kategori/{category}/kalender',[DailyBookingController::class,'adminAvailability'])->whereNumber('category')->name('daily-bookings.admin-availability');
+ Route::post('/reservasi-admin',[DailyBookingController::class,'adminStore'])->name('daily-bookings.admin-store');
+ Route::patch('/reservasi-admin/{booking}/check-in',[DailyBookingController::class,'checkIn'])->name('daily-bookings.check-in');
+ Route::patch('/reservasi-admin/{booking}/check-out',[DailyBookingController::class,'checkOut'])->name('daily-bookings.check-out');
  Route::patch('/reservasi-admin/{booking}/konfirmasi',[DailyBookingController::class,'confirm'])->name('daily-bookings.confirm');
  Route::patch('/reservasi-admin/{booking}/batal',[DailyBookingController::class,'cancel'])->name('daily-bookings.cancel');
  Route::get('/panel',[KostController::class,'index'])->name('dashboard');Route::get('/admin',fn()=>redirect()->route('dashboard'));Route::post('/logout',[AuthController::class,'destroy'])->name('logout');

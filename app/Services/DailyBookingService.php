@@ -56,4 +56,50 @@ class DailyBookingService
             ]);
         }, 3);
     }
+
+    public function createByAdmin(RoomCategory $category, array $data, int $userId): DailyBooking
+    {
+        return DB::transaction(function () use ($category, $data, $userId) {
+            $category = RoomCategory::whereKey($category->id)->lockForUpdate()->firstOrFail();
+            $from = CarbonImmutable::parse($data['check_in']);
+            $until = CarbonImmutable::parse($data['check_out']);
+            $nights = (int) $from->diffInDays($until);
+            if ($nights < 1 || $nights > 30 || (float) $category->daily_price <= 0) {
+                throw ValidationException::withMessages(['check_out' => 'Pilih 1–30 malam dengan tarif harian yang tersedia.']);
+            }
+            $rooms = $this->availableRooms($category, $data['check_in'], $data['check_out']);
+            $room = isset($data['room_id']) ? $rooms->firstWhere('id', (int) $data['room_id']) : $rooms->first();
+            if (!$room) throw ValidationException::withMessages(['room_id' => 'Kamar sudah tidak tersedia untuk seluruh rentang tanggal. Muat ulang kalender.']);
+
+            $paid = ($data['payment_status'] === 'PAID');
+            $booking = DailyBooking::create([
+                'reference' => 'RK-' . strtoupper(Str::random(10)),
+                'access_token' => Str::random(64),
+                'room_category_id' => $category->id,
+                'room_id' => $room->id,
+                'guest_name' => $data['guest_name'],
+                'guest_phone' => $data['guest_phone'],
+                'check_in' => $from->toDateString(),
+                'check_out' => $until->toDateString(),
+                'nights' => $nights,
+                'nightly_rate' => $category->daily_price,
+                'total_amount' => round($nights * (float) $category->daily_price, 2),
+                'status' => $paid ? 'CONFIRMED' : 'PENDING',
+                'hold_expires_at' => now()->addMinutes(20),
+                'confirmed_at' => $paid ? now() : null,
+                'confirmed_by' => $paid ? $userId : null,
+                'checked_in_at' => !empty($data['check_in_now']) ? now() : null,
+                'checked_in_by' => !empty($data['check_in_now']) ? $userId : null,
+            ]);
+            if ($paid) {
+                $booking->payment()->create([
+                    'amount' => $booking->total_amount,
+                    'paid_at' => $data['paid_at'],
+                    'method' => $data['method'],
+                    'recorded_by' => $userId,
+                ]);
+            }
+            return $booking;
+        }, 3);
+    }
 }
