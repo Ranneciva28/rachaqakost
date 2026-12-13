@@ -161,4 +161,66 @@ class DailyBookingTest extends TestCase
         $this->actingAs($owner)->patch(route('daily-bookings.check-in', $booking))->assertSessionHasErrors('booking');
         $this->assertSame(1, DailyBookingPayment::count());
     }
+
+    public function test_admin_custom_nightly_rate_is_snapshot_and_unpaid_booking_can_be_paid_at_final_rate(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'price@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $data = array_merge($this->payload(), [
+            'room_category_id' => $category->id, 'nightly_rate' => 175000, 'payment_status' => 'UNPAID',
+        ]);
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), $data)->assertRedirect();
+        $booking = DailyBooking::firstOrFail();
+        $this->assertEquals(175000, (float)$booking->nightly_rate);
+        $this->assertEquals(350000, (float)$booking->total_amount);
+        $this->assertEquals(150000, (float)$category->fresh()->daily_price);
+        $this->assertSame(0, DailyBookingPayment::count());
+        $this->actingAs($owner)->get(route('daily-bookings.admin'))->assertOk()->assertSee('Catat pembayaran');
+        $payment = ['room_id' => $booking->room_id, 'nightly_rate' => 180000,
+            'paid_at' => today()->toDateString(), 'method' => 'Cash'];
+        $this->actingAs($owner)->patch(route('daily-bookings.confirm', $booking), $payment)->assertRedirect();
+        $this->assertEquals(180000, (float)$booking->fresh()->nightly_rate);
+        $this->assertEquals(360000, (float)$booking->fresh()->payment->amount);
+        $this->actingAs($owner)->patch(route('daily-bookings.confirm', $booking), $payment)->assertSessionHasErrors('booking');
+        $this->assertSame(1, DailyBookingPayment::count());
+    }
+
+    public function test_expired_unpaid_booking_can_be_paid_only_if_room_is_still_free(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'expired@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $data = array_merge($this->payload(), ['room_category_id' => $category->id,
+            'nightly_rate' => 175000, 'payment_status' => 'UNPAID']);
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), $data)->assertRedirect();
+        $expired = DailyBooking::firstOrFail();
+        $this->travel(21)->minutes();
+        $this->actingAs($owner)->get(route('daily-bookings.admin'))->assertOk()->assertSee('Catat pembayaran');
+        $payment = ['room_id' => $expired->room_id, 'paid_at' => today()->toDateString(), 'method' => 'QRIS'];
+        $this->actingAs($owner)->patch(route('daily-bookings.confirm', $expired), $payment)->assertRedirect();
+        $this->assertSame('CONFIRMED', $expired->fresh()->status);
+        $this->assertEquals(350000, (float)$expired->fresh()->payment->amount);
+
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), $data)->assertSessionHasErrors('room_id');
+        $this->assertSame(1, DailyBookingPayment::count());
+    }
+
+    public function test_expired_unpaid_payment_is_rejected_after_inventory_is_rebooked(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'rebooked@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $data = array_merge($this->payload(), ['room_category_id' => $category->id,
+            'payment_status' => 'UNPAID']);
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), $data)->assertRedirect();
+        $expired = DailyBooking::firstOrFail();
+        $this->travel(21)->minutes();
+        $data['payment_status'] = 'PAID';
+        $data['paid_at'] = today()->toDateString();
+        $data['method'] = 'Transfer';
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), $data)->assertRedirect();
+        $this->actingAs($owner)->patch(route('daily-bookings.confirm', $expired), [
+            'room_id' => $expired->room_id, 'paid_at' => today()->toDateString(), 'method' => 'Cash',
+        ])->assertSessionHasErrors('room_id');
+        $this->assertSame('PENDING', $expired->fresh()->status);
+        $this->assertSame(1, DailyBookingPayment::count());
+    }
 }
