@@ -1,14 +1,48 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservasi Harian — Rachaqa Kost</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/daily-booking.css') }}?v=2"></head>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservasi Harian — Rachaqa Kost</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/daily-booking.css') }}?v=2"><link rel="stylesheet" href="{{ asset('assets/daily-booking-calendar.css') }}?v=2"><link rel="stylesheet" href="{{ asset('assets/admin-daily-booking.css') }}?v=1"></head>
 <body><main class="booking-shell admin">
 <a class="back" href="{{ route('dashboard') }}">← Panel admin</a>
-<header><span class="eyebrow">ADMIN PANEL</span><h1>Reservasi harian</h1><p>Konfirmasi hanya setelah mutasi rekening/bukti pembayaran diperiksa. Satu klik mencatat pendapatan harian ke laporan keuangan; jangan input ulang pada menu Pembayaran Penghuni.</p></header>
+<header><span class="eyebrow">ADMIN PANEL</span><h1>Reservasi harian</h1><p>Kelola kalender, walk-in, check-in/out dan pembayaran dari satu halaman. Pendapatan dicatat hanya ketika dana benar-benar diterima; jangan input ulang pada Pembayaran Penghuni.</p></header>
 @if(session('success'))<div class="notice">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert">{{ $errors->first() }}</div>@endif
+@if($selectedCategory)
+<form class="filters card" method="get" action="{{ route('daily-bookings.admin') }}" aria-label="Kategori kalender">
+    <label>Kategori kamar<select name="category" onchange="this.form.submit()">@foreach($categories as $category)<option value="{{ $category->id }}" @selected($selectedCategory->id===$category->id)>{{ $category->name }} · Rp {{ number_format($category->daily_price,0,',','.') }}/malam</option>@endforeach</select></label>
+    <button class="secondary">Pilih kategori</button>
+</form>
+<div class="booking-grid admin-booking-grid">
+    <section class="card calendar-card">
+        <h2>Kalender {{ $selectedCategory->name }}</h2><p>Ketuk tanggal masuk dan tanggal keluar; hari yang penuh tidak dapat dipesan. Kamar ditetapkan di formulir sebelahnya.</p>
+        <div class="calendar-toolbar"><button type="button" id="calendar-prev" aria-label="Bulan sebelumnya">‹</button><strong id="calendar-title" aria-live="polite"></strong><button type="button" id="calendar-next" aria-label="Bulan berikutnya">›</button></div>
+        <div id="booking-calendar" class="calendar" role="group" aria-label="Kalender kamar {{ $selectedCategory->name }}" data-url="{{ route('daily-bookings.admin-availability',$selectedCategory) }}" data-first-month="{{ today()->format('Y-m') }}" data-last-month="{{ today()->addMonths(7)->format('Y-m') }}" data-today="{{ today()->toDateString() }}" data-max-check-in="{{ today()->addMonths(6)->toDateString() }}">Memuat kalender…</div>
+        <div id="calendar-error" class="calendar-error" role="alert" hidden></div>
+        <p class="fineprint">Tanggal keluar tidak dihitung sebagai malam menginap. Ketersediaan final dicek lagi saat disimpan.</p>
+    </section>
+    <section class="card stay-card"><h2>Booking tamu / walk-in</h2>
+        <div class="stay-dates"><div><small>MASUK</small><strong id="stay-check-in">Pilih tanggal</strong></div><div><small>KELUAR</small><strong id="stay-check-out">Pilih tanggal</strong></div></div>
+        <div id="booking-total" class="total" aria-live="polite">Pilih tanggal di kalender untuk menghitung total.</div>
+        <form method="post" action="{{ route('daily-bookings.admin-store') }}" id="booking-form">@csrf
+            <input type="hidden" name="room_category_id" value="{{ $selectedCategory->id }}">
+            <input id="check-in" name="check_in" type="hidden" value="{{ old('check_in') }}">
+            <input id="check-out" name="check_out" type="hidden" value="{{ old('check_out') }}">
+            <label>Nama tamu<input name="guest_name" value="{{ old('guest_name') }}" maxlength="120" required></label>
+            <label>WhatsApp tamu<input name="guest_phone" value="{{ old('guest_phone') }}" maxlength="20" inputmode="tel" required></label>
+            <label>Kamar internal<select name="room_id"><option value="">Pilih otomatis dari kamar tersedia</option>@foreach($selectedCategory->rooms as $room)<option value="{{ $room->id }}" @selected((int)old('room_id')===$room->id)>#{{ $room->number }} · Lantai {{ $room->floor }}</option>@endforeach</select></label>
+            <p class="fineprint">Jika memilih nomor tertentu, sistem mengecek bentrok tanggalnya sebelum menyimpan.</p>
+            <label>Status pembayaran<select id="admin-payment-status" name="payment_status"><option value="UNPAID" @selected(old('payment_status')==='UNPAID')>Belum dibayar · tahan 20 menit</option><option value="PAID" @selected(old('payment_status','PAID')==='PAID')>Sudah diterima · catat keuangan</option></select></label>
+            <div id="admin-payment-fields"><label>Tanggal dana diterima<input name="paid_at" type="date" value="{{ old('paid_at',today()->toDateString()) }}" max="{{ today()->toDateString() }}"></label><label>Metode pembayaran<select name="method"><option value="Transfer" @selected(old('method')==='Transfer')>Transfer</option><option value="Cash" @selected(old('method')==='Cash')>Cash</option><option value="QRIS" @selected(old('method')==='QRIS')>QRIS</option></select></label></div>
+            <label class="inline-check"><input type="checkbox" name="check_in_now" value="1" @checked(old('check_in_now'))> Check-in sekarang (hanya untuk tamu lunas yang masuk hari ini)</label>
+            <button class="primary" id="booking-submit" disabled>Simpan reservasi harian</button>
+        </form>
+    </section>
+</div>
+@else<div class="card">Belum ada kategori kamar dengan tarif harian. Atur kategori dan tarif harian terlebih dahulu.</div>@endif
+<h2 class="list-heading">Daftar reservasi &amp; check-in/out</h2>
 <form class="filters card" method="get">
+    @if($selectedCategory)<input type="hidden" name="category" value="{{ $selectedCategory->id }}">@endif
     <label>Tanggal menginap<input type="date" name="date" value="{{ $filters['date']??'' }}"></label>
     <label>Status<select name="status"><option value="">Semua</option>@foreach(['PENDING'=>'Menunggu bayar','REPORTED'=>'Proses pembayaran','CONFIRMED'=>'Terkonfirmasi','EXPIRED'=>'Kedaluwarsa','CANCELLED'=>'Dibatalkan'] as $key=>$label)<option value="{{ $key }}" @selected(($filters['status']??'')===$key)>{{ $label }}</option>@endforeach</select></label>
-    <button class="primary">Filter</button><a href="{{ route('daily-bookings.admin') }}">Reset</a>
+    <button class="primary">Filter</button><a href="{{ route('daily-bookings.admin', $selectedCategory ? ['category'=>$selectedCategory->id] : []) }}">Reset</a>
 </form>
 <div class="bookings">@forelse($bookings as $booking)
     <article class="card">
@@ -18,7 +52,14 @@
         <div class="total">Rp {{ number_format($booking->total_amount,0,',','.') }}</div>
         @if($booking->payment)<small>Sudah tercatat di keuangan · {{ $booking->payment->paid_at->format('d/m/Y') }} · {{ $booking->payment->method }}</small>
         @else<small>Batas pemesanan: {{ $booking->hold_expires_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB</small>@endif
+        <p class="stay-state">@if($booking->checked_out_at) Check-out: {{ $booking->checked_out_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB @elseif($booking->checked_in_at) Check-in: {{ $booking->checked_in_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB @else Belum check-in @endif</p>
         <div class="admin-actions">
+            @if($booking->status==='CONFIRMED' && $booking->payment && !$booking->checked_in_at && !$booking->checked_out_at && today()->betweenIncluded($booking->check_in, $booking->check_out->subDay()))
+                <form method="post" action="{{ route('daily-bookings.check-in',$booking) }}">@csrf @method('PATCH')<button class="primary">Check-in tamu</button></form>
+            @endif
+            @if($booking->status==='CONFIRMED' && $booking->checked_in_at && !$booking->checked_out_at)
+                <form method="post" action="{{ route('daily-bookings.check-out',$booking) }}" onsubmit="return confirm('Catat check-out? Jadwal kamar tetap tertahan sampai tanggal keluar yang dipesan.')">@csrf @method('PATCH')<button class="secondary">Check-out tamu</button></form>
+            @endif
             @if((in_array($booking->status,['PENDING','REPORTED'],true)&&$booking->hold_expires_at->isFuture())||($booking->status==='CONFIRMED'&&!$booking->payment))
                 <form method="post" action="{{ route('daily-bookings.confirm',$booking) }}" onsubmit="return confirm('Sudah verifikasi dana masuk? Konfirmasi akan langsung mencatat pendapatan ke laporan keuangan.')">
                     @csrf @method('PATCH')
@@ -35,4 +76,6 @@
     </article>
 @empty<div class="card">Belum ada reservasi untuk filter ini.</div>@endforelse</div>
 {{ $bookings->links() }}
-</main></body></html>
+</main>
+@if($selectedCategory)<script>window.dailyRate = {{ (float)$selectedCategory->daily_price }};</script><script src="{{ asset('assets/daily-booking.js') }}?v=2" defer></script><script src="{{ asset('assets/admin-daily-booking.js') }}?v=1" defer></script>@endif
+</body></html>

@@ -69,16 +69,71 @@ class DailyBookingController extends Controller
 
     public function adminIndex(Request $request)
     {
-        $filters = $request->validate(['status' => ['nullable', Rule::in(['PENDING', 'REPORTED', 'CONFIRMED', 'EXPIRED', 'CANCELLED'])], 'date' => ['nullable', 'date_format:Y-m-d']]);
+        $filters = $request->validate(['status' => ['nullable', Rule::in(['PENDING', 'REPORTED', 'CONFIRMED', 'EXPIRED', 'CANCELLED'])], 'date' => ['nullable', 'date_format:Y-m-d'], 'category' => ['nullable', 'integer', 'exists:room_categories,id']]);
         $query = DailyBooking::with(['category.rooms', 'room', 'payment'])->latest();
         if (!empty($filters['date'])) $query->whereDate('check_in', '<=', $filters['date'])->whereDate('check_out', '>', $filters['date']);
+        if (!empty($filters['category'])) $query->where('room_category_id', $filters['category']);
         if (!empty($filters['status'])) {
             if ($filters['status'] === 'EXPIRED') $query->whereIn('status', ['PENDING', 'REPORTED'])->where('hold_expires_at', '<=', now());
             elseif (in_array($filters['status'], ['PENDING', 'REPORTED'], true)) $query->where('status', $filters['status'])->where('hold_expires_at', '>', now());
             else $query->where('status', $filters['status']);
         }
         $bookings = $query->paginate(25)->withQueryString();
-        return view('daily-bookings.admin', compact('bookings', 'filters'));
+        $categories = RoomCategory::with(['rooms' => fn ($q) => $q->orderBy('floor')->orderBy('number')])->where('daily_price', '>', 0)->orderBy('name')->get();
+        $selectedCategory = $categories->firstWhere('id', (int) ($filters['category'] ?? 0)) ?? $categories->first();
+        return view('daily-bookings.admin', compact('bookings', 'filters', 'categories', 'selectedCategory'));
+    }
+
+    public function adminAvailability(Request $request, RoomCategory $category, DailyBookingService $service)
+    {
+        return $this->availability($request, $category, $service);
+    }
+
+    public function adminStore(Request $request, DailyBookingService $service)
+    {
+        $data = $request->validate([
+            'room_category_id' => ['required', 'integer', 'exists:room_categories,id'],
+            'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            'guest_name' => ['required', 'string', 'max:120'],
+            'guest_phone' => ['required', 'string', 'regex:/^\+?[0-9 ]{9,20}$/'],
+            'check_in' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:' . today()->addMonths(6)->toDateString()],
+            'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in', 'before_or_equal:' . today()->addMonths(7)->toDateString()],
+            'payment_status' => ['required', Rule::in(['PAID', 'UNPAID'])],
+            'paid_at' => ['required_if:payment_status,PAID', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'method' => ['required_if:payment_status,PAID', 'nullable', Rule::in(['Transfer', 'Cash', 'QRIS'])],
+            'check_in_now' => ['nullable', 'boolean'],
+        ]);
+        if (!empty($data['check_in_now']) && ($data['payment_status'] !== 'PAID' || $data['check_in'] !== today()->toDateString())) {
+            throw ValidationException::withMessages(['check_in_now' => 'Check-in langsung hanya boleh untuk tamu yang sudah membayar dan mulai menginap hari ini.']);
+        }
+        $booking = $service->createByAdmin(RoomCategory::findOrFail($data['room_category_id']), $data, $request->user()->id);
+        return redirect()->route('daily-bookings.admin', ['category' => $booking->room_category_id, 'date' => $booking->check_in->toDateString()])
+            ->with('success', $booking->status === 'CONFIRMED' ? 'Walk-in dibuat; pembayaran tercatat sekali di laporan keuangan.' : 'Reservasi dibuat; slot ditahan 20 menit sampai pembayaran diverifikasi.');
+    }
+
+    public function checkIn(DailyBooking $booking)
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = DailyBooking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($booking->status !== 'CONFIRMED' || !$booking->payment()->exists() || $booking->checked_in_at || $booking->checked_out_at ||
+                today()->lt($booking->check_in) || today()->gte($booking->check_out)) {
+                throw ValidationException::withMessages(['booking' => 'Check-in hanya untuk reservasi lunas pada tanggal menginap yang belum pernah check-in.']);
+            }
+            $booking->update(['checked_in_at' => now(), 'checked_in_by' => auth()->id()]);
+        });
+        return back()->with('success', 'Check-in tamu tercatat.');
+    }
+
+    public function checkOut(DailyBooking $booking)
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = DailyBooking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($booking->status !== 'CONFIRMED' || !$booking->checked_in_at || $booking->checked_out_at) {
+                throw ValidationException::withMessages(['booking' => 'Check-out hanya untuk tamu yang sudah check-in dan belum check-out.']);
+            }
+            $booking->update(['checked_out_at' => now(), 'checked_out_by' => auth()->id()]);
+        });
+        return back()->with('success', 'Check-out tercatat. Jadwal kamar tetap tertahan hingga tanggal keluar yang dipesan.');
     }
 
     public function confirm(Request $request, DailyBooking $booking, DailyBookingService $service)
