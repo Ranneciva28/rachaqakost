@@ -98,6 +98,7 @@ class DailyBookingController extends Controller
             'guest_phone' => ['required', 'string', 'regex:/^\+?[0-9 ]{9,20}$/'],
             'check_in' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:' . today()->addMonths(6)->toDateString()],
             'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in', 'before_or_equal:' . today()->addMonths(7)->toDateString()],
+            'nightly_rate' => ['nullable', 'integer', 'min:1', 'max:1000000000'],
             'payment_status' => ['required', Rule::in(['PAID', 'UNPAID'])],
             'paid_at' => ['required_if:payment_status,PAID', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'method' => ['required_if:payment_status,PAID', 'nullable', Rule::in(['Transfer', 'Cash', 'QRIS'])],
@@ -142,6 +143,7 @@ class DailyBookingController extends Controller
             'room_id' => ['required', 'integer', 'exists:rooms,id'],
             'paid_at' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'method' => ['required', Rule::in(['Transfer', 'Cash', 'QRIS'])],
+            'nightly_rate' => ['nullable', 'integer', 'min:1', 'max:1000000000'],
         ]);
         DB::transaction(function () use ($booking, $data, $service) {
             RoomCategory::whereKey($booking->room_category_id)->lockForUpdate()->firstOrFail();
@@ -151,15 +153,19 @@ class DailyBookingController extends Controller
                 $booking->payment()->create(['amount' => $booking->total_amount, 'paid_at' => $data['paid_at'], 'method' => $data['method'], 'recorded_by' => auth()->id()]);
                 return;
             }
-            if (!in_array($booking->status, ['PENDING', 'REPORTED'], true) || $booking->hold_expires_at->isPast()) {
-                throw ValidationException::withMessages(['booking' => 'Reservasi sudah kedaluwarsa atau telah diproses.']);
+            if (!in_array($booking->status, ['PENDING', 'REPORTED'], true)) {
+                throw ValidationException::withMessages(['booking' => 'Reservasi sudah dibatalkan atau telah diproses.']);
             }
             $targetRoom = $booking->category->rooms()->whereKey($data['room_id'])->first();
             if (!$targetRoom || $targetRoom->status !== 'KOSONG' || $targetRoom->activeTenant()->exists()) throw ValidationException::withMessages(['room_id' => 'Kamar pilihan tidak tersedia.']);
-            if ($targetRoom->id !== $booking->room_id && !$service->availableRooms($booking->category, $booking->check_in->toDateString(), $booking->check_out->toDateString())->contains('id', $targetRoom->id)) {
+            // Expired holds no longer block inventory. Reacquire a free room before accepting late payment.
+            if (($targetRoom->id !== $booking->room_id || $booking->hold_expires_at->isPast()) &&
+                !$service->availableRooms($booking->category, $booking->check_in->toDateString(), $booking->check_out->toDateString())->contains('id', $targetRoom->id)) {
                 throw ValidationException::withMessages(['room_id' => 'Kamar pilihan sudah terisi pada tanggal reservasi.']);
             }
-            $booking->update(['room_id' => $targetRoom->id, 'status' => 'CONFIRMED', 'confirmed_at' => now(), 'confirmed_by' => auth()->id()]);
+            $nightlyRate = (int) ($data['nightly_rate'] ?? $booking->nightly_rate);
+            $booking->update(['room_id' => $targetRoom->id, 'nightly_rate' => $nightlyRate, 'total_amount' => $booking->nights * $nightlyRate,
+                'status' => 'CONFIRMED', 'confirmed_at' => now(), 'confirmed_by' => auth()->id()]);
             $booking->payment()->create(['amount' => $booking->total_amount, 'paid_at' => $data['paid_at'], 'method' => $data['method'], 'recorded_by' => auth()->id()]);
         });
         return back()->with('success', 'Reservasi dan pembayaran terkonfirmasi; pendapatan harian langsung masuk laporan keuangan.');

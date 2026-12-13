@@ -7,6 +7,7 @@
   const title = document.getElementById('calendar-title');
   const error = document.getElementById('calendar-error');
   const submit = document.getElementById('booking-submit');
+  const adminRate = document.getElementById('admin-nightly-rate');
   const dayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
   const firstMonth = calendar.dataset.firstMonth;
   const lastMonth = calendar.dataset.lastMonth;
@@ -42,10 +43,13 @@
     document.getElementById('stay-check-in').textContent = label(start);
     document.getElementById('stay-check-out').textContent = label(end);
     const count = start && end ? nightsBetween(start, end) : 0;
-    document.getElementById('booking-total').textContent = count > 0
-      ? `${count} malam × Rp ${window.dailyRate.toLocaleString('id-ID')} = Rp ${(count * window.dailyRate).toLocaleString('id-ID')}`
+    const rate = adminRate ? Number(adminRate.value) : window.dailyRate;
+    const validRate = Number.isInteger(rate) && rate >= 1 && rate <= 1000000000;
+    document.getElementById('booking-total').textContent = count > 0 && validRate
+      ? `${count} malam × Rp ${rate.toLocaleString('id-ID')} = Rp ${(count * rate).toLocaleString('id-ID')}`
+      : count > 0 ? 'Isi tarif per malam yang valid untuk menghitung total.'
       : start ? 'Pilih tanggal keluar untuk menghitung total.' : 'Pilih tanggal di kalender untuk menghitung total.';
-    submit.disabled = count < 1;
+    submit.disabled = count < 1 || !validRate;
   };
   const paintSelection = () => {
     calendar.querySelectorAll('button[data-date]').forEach(day => {
@@ -131,5 +135,6 @@
   document.getElementById('calendar-prev').addEventListener('click', () => { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); render(); });
   document.getElementById('calendar-next').addEventListener('click', () => { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); render(); });
   document.getElementById('booking-form').addEventListener('submit', event => { if (!start || !end) { event.preventDefault(); showError('Pilih tanggal masuk dan keluar terlebih dahulu.'); } });
+  adminRate?.addEventListener('input', refreshSummary);
   refreshSummary(); render();
 })();
