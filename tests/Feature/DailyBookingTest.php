@@ -227,7 +227,10 @@ class DailyBookingTest extends TestCase
     public function test_monthly_action_routes_to_whatsapp_or_waiting_list_using_live_inventory(): void
     {
         $category = $this->setupInventory();
-        $this->get(route('home'))->assertOk()->assertSee('Reservasi Harian')->assertSee('Reservasi Bulanan')->assertSee('Buka Google Maps')->assertSee('https://www.google.com/maps/search/', false);
+        $home = $this->get(route('home'))->assertOk()->assertSee('Reservasi Harian')->assertSee('Reservasi Bulanan')
+            ->assertSeeInOrder(['Hubungi Admin RachaqaKost', 'Buka Google Maps'])
+            ->assertSee('class="map-address"', false)->assertSee('class="location-map"', false);
+        $this->assertSame(2, substr_count($home->getContent(), 'https://www.google.com/maps/search/'));
         $this->assertStringContainsString('wa.me', $this->get(route('waiting-list.show', $category))->headers->get('Location'));
         $this->post(route('daily-bookings.store', $category), $this->payload())->assertRedirect();
         $this->get(route('waiting-list.show', $category))->assertOk()->assertSee('Kirim Minat Waiting List');
