@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\{AppSetting, RoomCategory, WaitingListEntry, WaitingListField};
+use App\Services\DailyBookingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,19 +13,20 @@ class WaitingListController extends Controller
 {
     public const DEFAULT_WHATSAPP_TEMPLATE = "Halo {nama}, kami dari RachaqaKost ingin menindaklanjuti minat Kakak untuk kamar kategori {kategori}, dengan preferensi lantai {lantai}. Apakah Kakak masih berminat jika kamar tersedia? Kami mencatat batas follow-up sampai {batas_followup}. Terima kasih.";
 
-    public function show(RoomCategory $category)
+    public function show(RoomCategory $category, DailyBookingService $service)
     {
         $category->load(['rooms'=>fn($q)=>$q->orderBy('floor')->orderBy('number')]);
         $fields=WaitingListField::where('active',true)->orderBy('position')->orderBy('id')->get();
-        $available=$category->rooms->where('status','KOSONG')->count();
+        $available=$service->monthlyAvailableRooms($category)->count();
+        if ($available > 0 && !session('success')) return $this->monthlyWhatsApp($category);
         return response()->view('waiting-list.form',compact('category','fields','available'))
             ->header('X-Robots-Tag','noindex, nofollow, noarchive');
     }
 
-    public function store(Request $request,RoomCategory $category)
+    public function store(Request $request,RoomCategory $category, DailyBookingService $service)
     {
-        if($category->rooms()->where('status','KOSONG')->exists()){
-            return redirect()->route('home')->with('availability_notice','Kategori '.$category->name.' sudah memiliki kamar tersedia. Silakan hubungi Admin RachaqaKost.');
+        if($service->monthlyAvailableRooms($category)->isNotEmpty()){
+            return $this->monthlyWhatsApp($category);
         }
         $fields=WaitingListField::where('active',true)->orderBy('position')->get();
         [$rules,$attributes]=$this->rules($fields);
@@ -81,6 +83,14 @@ class WaitingListController extends Controller
         return back()->with('success','Template penawaran waiting list diperbarui.');
     }
 
+    private function monthlyWhatsApp(RoomCategory $category)
+    {
+        $number = preg_replace('/\D+/', '', AppSetting::where('key', 'site_admin_whatsapp')->value('value') ?: WebsiteController::defaults()['site_admin_whatsapp']);
+        if (str_starts_with($number, '0')) $number = '62'.substr($number, 1);
+        $message = 'Halo Admin Rachaqa Kost, saya ingin reservasi bulanan kamar kategori '.$category->name.'. Mohon informasi ketersediaan dan cara pembayaran.';
+        return redirect()->away('https://wa.me/'.$number.'?text='.rawurlencode($message));
+    }
+
     private function rules($fields): array
     {
         $rules=[];$attributes=[];
@@ -101,3 +111,4 @@ class WaitingListController extends Controller
         return[$rules,$attributes];
     }
 }
+

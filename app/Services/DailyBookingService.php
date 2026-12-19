@@ -12,17 +12,41 @@ use Illuminate\Validation\ValidationException;
 
 class DailyBookingService
 {
-    public function availableRooms(RoomCategory $category, string $from, string $until)
+    public function availableRooms(RoomCategory $category, string $from, string $until, ?int $exceptBookingId = null)
     {
         // Check-out is exclusive. Occupied monthly rooms and maintenance are excluded.
         $blocked = DailyBooking::query()->select('room_id')
             ->where('check_in', '<', $until)->where('check_out', '>', $from)
+            ->when($exceptBookingId !== null, fn ($q) => $q->where('id', '!=', $exceptBookingId))
             ->where(fn ($q) => $q->where('status', 'CONFIRMED')
                 ->orWhere(fn ($q) => $q->whereIn('status', ['PENDING', 'REPORTED'])->where('hold_expires_at', '>', now())));
 
         return Room::query()->where('room_category_id', $category->id)->where('status', 'KOSONG')
             ->whereDoesntHave('activeTenant')->whereNotIn('id', $blocked)
             ->orderBy('floor')->orderBy('number')->get();
+    }
+
+
+    // A monthly tenancy has no guaranteed end date: never offer a room with
+    // an unexpired hold or a confirmed stay today OR in the future.
+    public function monthlyAvailableRooms(RoomCategory $category)
+    {
+        $blocked = DailyBooking::query()->select('room_id')
+            ->where('check_out', '>', today()->toDateString())
+            ->where(fn ($q) => $q->where('status', 'CONFIRMED')
+                ->orWhere(fn ($q) => $q->whereIn('status', ['PENDING', 'REPORTED'])->where('hold_expires_at', '>', now())));
+
+        return $category->rooms()->where('status', 'KOSONG')
+            ->whereDoesntHave('activeTenant')->whereNotIn('id', $blocked)
+            ->orderBy('floor')->orderBy('number')->get();
+    }
+
+    public function autoCheckIn(DailyBooking $booking, int $userId): void
+    {
+        if (!$booking->checked_in_at && !$booking->checked_out_at &&
+            today()->gte($booking->check_in) && today()->lt($booking->check_out)) {
+            $booking->update(['checked_in_at' => now(), 'checked_in_by' => $userId]);
+        }
     }
 
     public function hold(RoomCategory $category, array $data): DailyBooking
@@ -88,10 +112,9 @@ class DailyBookingService
                 'hold_expires_at' => now()->addMinutes(20),
                 'confirmed_at' => $paid ? now() : null,
                 'confirmed_by' => $paid ? $userId : null,
-                'checked_in_at' => !empty($data['check_in_now']) ? now() : null,
-                'checked_in_by' => !empty($data['check_in_now']) ? $userId : null,
             ]);
             if ($paid) {
+                $this->autoCheckIn($booking, $userId);
                 $booking->payment()->create([
                     'amount' => $booking->total_amount,
                     'paid_at' => $data['paid_at'],
@@ -103,3 +126,4 @@ class DailyBookingService
         }, 3);
     }
 }
+

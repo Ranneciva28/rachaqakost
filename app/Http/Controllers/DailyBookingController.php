@@ -67,7 +67,7 @@ class DailyBookingController extends Controller
         return redirect()->away('https://wa.me/' . $number . '?text=' . rawurlencode($message));
     }
 
-    public function adminIndex(Request $request)
+    public function adminIndex(Request $request, DailyBookingService $service)
     {
         $filters = $request->validate(['status' => ['nullable', Rule::in(['PENDING', 'REPORTED', 'CONFIRMED', 'EXPIRED', 'CANCELLED'])], 'date' => ['nullable', 'date_format:Y-m-d'], 'category' => ['nullable', 'integer', 'exists:room_categories,id']]);
         $query = DailyBooking::with(['category.rooms', 'room', 'payment'])->latest();
@@ -79,6 +79,16 @@ class DailyBookingController extends Controller
             else $query->where('status', $filters['status']);
         }
         $bookings = $query->paginate(25)->withQueryString();
+        foreach ($bookings as $booking) {
+            if ($booking->status === 'CONFIRMED' && !$booking->payment) {
+                $booking->confirmationRooms = collect([$booking->room]);
+                continue;
+            }
+            if (!in_array($booking->status, ['PENDING', 'REPORTED'], true)) continue;
+            $booking->confirmationRooms = $service->availableRooms(
+                $booking->category, $booking->check_in->toDateString(), $booking->check_out->toDateString(), $booking->id
+            );
+        }
         $categories = RoomCategory::with(['rooms' => fn ($q) => $q->orderBy('floor')->orderBy('number')])->where('daily_price', '>', 0)->orderBy('name')->get();
         $selectedCategory = $categories->firstWhere('id', (int) ($filters['category'] ?? 0)) ?? $categories->first();
         return view('daily-bookings.admin', compact('bookings', 'filters', 'categories', 'selectedCategory'));
@@ -87,6 +97,18 @@ class DailyBookingController extends Controller
     public function adminAvailability(Request $request, RoomCategory $category, DailyBookingService $service)
     {
         return $this->availability($request, $category, $service);
+    }
+
+    public function adminAvailableRooms(Request $request, RoomCategory $category, DailyBookingService $service)
+    {
+        $data = $request->validate([
+            'check_in' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:' . today()->addMonths(6)->toDateString()],
+            'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in', 'before_or_equal:' . today()->addMonths(7)->toDateString()],
+        ]);
+        abort_if(CarbonImmutable::parse($data['check_in'])->diffInDays(CarbonImmutable::parse($data['check_out'])) > 30, 422);
+        return response()->json(['rooms' => $service->availableRooms($category, $data['check_in'], $data['check_out'])->map(
+            fn ($room) => ['id' => $room->id, 'number' => $room->number, 'floor' => $room->floor]
+        )->values()])->header('Cache-Control', 'no-store');
     }
 
     public function adminStore(Request $request, DailyBookingService $service)
@@ -129,10 +151,14 @@ class DailyBookingController extends Controller
     {
         DB::transaction(function () use ($booking) {
             $booking = DailyBooking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
-            if ($booking->status !== 'CONFIRMED' || !$booking->checked_in_at || $booking->checked_out_at) {
+            if ($booking->status !== 'CONFIRMED' || !$booking->payment()->exists() || today()->lt($booking->check_in) || $booking->checked_out_at) {
                 throw ValidationException::withMessages(['booking' => 'Check-out hanya untuk tamu yang sudah check-in dan belum check-out.']);
             }
-            $booking->update(['checked_out_at' => now(), 'checked_out_by' => auth()->id()]);
+            $booking->update([
+                'checked_in_at' => $booking->checked_in_at ?? $booking->check_in->copy()->startOfDay(),
+                'checked_in_by' => $booking->checked_in_by ?? $booking->confirmed_by,
+                'checked_out_at' => now(), 'checked_out_by' => auth()->id(),
+            ]);
         });
         return back()->with('success', 'Check-out tercatat. Jadwal kamar tetap tertahan hingga tanggal keluar yang dipesan.');
     }
@@ -148,24 +174,31 @@ class DailyBookingController extends Controller
         DB::transaction(function () use ($booking, $data, $service) {
             RoomCategory::whereKey($booking->room_category_id)->lockForUpdate()->firstOrFail();
             $booking = DailyBooking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
-            if ($booking->status === 'CONFIRMED' && !$booking->payment()->exists()) {
-                // Older confirmed reservations can be reconciled once without creating a second booking.
+            $legacyConfirmed = $booking->status === 'CONFIRMED' && !$booking->payment()->exists();
+            if (!$legacyConfirmed && !in_array($booking->status, ['PENDING', 'REPORTED'], true)) {
+                throw ValidationException::withMessages(['booking' => 'Reservasi sudah dibatalkan atau telah diproses.']);
+            }
+            // A legacy confirmed booking already owns its historical slot. Record
+            // the missing payment without moving rooms, changing dates, or repricing it.
+            if ($legacyConfirmed) {
+                if ((int) $data['room_id'] !== (int) $booking->room_id) {
+                    throw ValidationException::withMessages(['room_id' => 'Pembayaran reservasi lama harus memakai kamar yang sudah dikonfirmasi.']);
+                }
+                $service->autoCheckIn($booking, auth()->id());
                 $booking->payment()->create(['amount' => $booking->total_amount, 'paid_at' => $data['paid_at'], 'method' => $data['method'], 'recorded_by' => auth()->id()]);
                 return;
             }
-            if (!in_array($booking->status, ['PENDING', 'REPORTED'], true)) {
-                throw ValidationException::withMessages(['booking' => 'Reservasi sudah dibatalkan atau telah diproses.']);
-            }
-            $targetRoom = $booking->category->rooms()->whereKey($data['room_id'])->first();
-            if (!$targetRoom || $targetRoom->status !== 'KOSONG' || $targetRoom->activeTenant()->exists()) throw ValidationException::withMessages(['room_id' => 'Kamar pilihan tidak tersedia.']);
-            // Expired holds no longer block inventory. Reacquire a free room before accepting late payment.
-            if (($targetRoom->id !== $booking->room_id || $booking->hold_expires_at->isPast()) &&
-                !$service->availableRooms($booking->category, $booking->check_in->toDateString(), $booking->check_out->toDateString())->contains('id', $targetRoom->id)) {
-                throw ValidationException::withMessages(['room_id' => 'Kamar pilihan sudah terisi pada tanggal reservasi.']);
+            // Ignore only this booking's own hold; always revalidate the entire range.
+            $targetRoom = $service->availableRooms(
+                $booking->category, $booking->check_in->toDateString(), $booking->check_out->toDateString(), $booking->id
+            )->firstWhere('id', (int) $data['room_id']);
+            if (!$targetRoom) {
+                throw ValidationException::withMessages(['room_id' => 'Kamar pilihan sudah tidak tersedia pada tanggal reservasi.']);
             }
             $nightlyRate = (int) ($data['nightly_rate'] ?? $booking->nightly_rate);
             $booking->update(['room_id' => $targetRoom->id, 'nightly_rate' => $nightlyRate, 'total_amount' => $booking->nights * $nightlyRate,
                 'status' => 'CONFIRMED', 'confirmed_at' => now(), 'confirmed_by' => auth()->id()]);
+            $service->autoCheckIn($booking, auth()->id());
             $booking->payment()->create(['amount' => $booking->total_amount, 'paid_at' => $data['paid_at'], 'method' => $data['method'], 'recorded_by' => auth()->id()]);
         });
         return back()->with('success', 'Reservasi dan pembayaran terkonfirmasi; pendapatan harian langsung masuk laporan keuangan.');
@@ -188,3 +221,4 @@ class DailyBookingController extends Controller
         return str_starts_with($number, '0') ? '62' . substr($number, 1) : $number;
     }
 }
+

@@ -14,8 +14,21 @@ class DailyBooking extends Model
     public function room() { return $this->belongsTo(Room::class); }
     public function payment() { return $this->hasOne(DailyBookingPayment::class); }
 
+    // Paid advance bookings become active on their booked arrival date, without
+    // a second payment or a scheduler. Early physical checkout does not release booked nights.
+    public function operationalStayState(): string
+    {
+        if ($this->status === 'CANCELLED') return 'Dibatalkan';
+        if ($this->status !== 'CONFIRMED' || !$this->payment) return 'Belum lunas';
+        if ($this->checked_out_at) return 'Check-out';
+        if (today()->lt($this->check_in)) return 'Lunas · Menunggu tanggal masuk';
+        if (today()->gte($this->check_out)) return 'Masa menginap selesai';
+        return 'Check-in otomatis';
+    }
+
     public function isBlocking(): bool
     {
         return $this->status === 'CONFIRMED' || (in_array($this->status, ['PENDING', 'REPORTED'], true) && $this->hold_expires_at->isFuture());
     }
 }
+

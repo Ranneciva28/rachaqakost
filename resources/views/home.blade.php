@@ -24,7 +24,7 @@
     <div class="room-cards">
     @forelse($categories as $category)
         @php
-            $availableRooms=$category->rooms->whereIn('id',$category->availableTodayIds);
+            $availableRooms=$category->rooms->whereIn('id',$category->availableMonthlyIds);
             $availableCount=$availableRooms->count();
             $floors=collect([1,2])->merge($category->rooms->pluck('floor'))->unique()->sort()->values();
         @endphp
@@ -33,17 +33,17 @@
             <div class="room-copy">
                 <div class="room-head"><div><small>KATEGORI</small><h3>{{ $category->name }}</h3></div><span>{{ $category->rooms_count }} kamar</span></div>
                 <div class="availability {{ $availableCount===0?'is-full':'' }}">
-                    <div><small>KUOTA KAMAR</small><strong>{{ $availableCount===0?'Penuh':$availableCount.' Kamar Tersedia' }}</strong></div>
+                    <div><small>KUOTA BULANAN</small><strong>{{ $availableCount===0?'Penuh':$availableCount.' Kamar Tersedia' }}</strong></div>
                     <div class="floor-quota">@foreach($floors as $floor)<span>Lantai {{ $floor }} <b>{{ $availableRooms->where('floor',$floor)->count() }}</b></span>@endforeach</div>
                 </div>
                 <div class="prices"><div><small>Harian</small><b>Rp {{ number_format($category->daily_price,0,',','.') }}</b></div><div><small>Mingguan</small><b>Rp {{ number_format($category->weekly_price,0,',','.') }}</b></div><div class="featured"><small>Bulanan</small><b>Rp {{ number_format($category->monthly_price,0,',','.') }}</b></div></div>
-                @if((float)$category->daily_price>0)<a class="daily-booking-entry" href="{{ route('daily-bookings.create',$category) }}">Cek tanggal & reservasi harian →</a>@endif
+                @if((float)$category->daily_price>0)<a class="daily-booking-entry" href="{{ route('daily-bookings.create',$category) }}">Reservasi Harian →</a>@endif
                 <div class="room-actions {{ $availableCount===0?'is-full':'' }}">
                     <a class="facility-button" href="{{ route('categories.facilities',$category) }}"><span class="facility-button-icon" aria-hidden="true">✦</span><span class="facility-button-label"><small>DETAIL KAMAR</small><b>Lihat Fasilitas</b></span><span class="facility-button-arrow" aria-hidden="true">→</span></a>
                     @if($availableCount===0)
-                        <a class="waiting-button" href="{{ route('waiting-list.show',$category) }}">Isi Waiting List →</a>
+                        <a class="waiting-button" href="{{ route('waiting-list.show',$category) }}">Reservasi Bulanan · Waiting List →</a>
                     @else
-                        <a class="interest" href="{{ $wa($category->name) }}" target="_blank" rel="noopener">Saya Minat →</a>
+                        <a class="interest" href="{{ route('waiting-list.show',$category) }}">Reservasi Bulanan →</a>
                     @endif
                 </div>
             </div>
@@ -54,3 +54,4 @@
 <section class="location" id="lokasi"><div><span class="eyebrow">LOKASI</span><h2>Mudah ditanyakan, mudah ditemukan.</h2><p>{{ $settings['site_address'] }}</p></div><a href="{{ $wa() }}" target="_blank" rel="noopener">Hubungi Admin RachaqaKost</a></section>
 </main><footer><a class="site-brand" href="#top"><span>@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo RachaqaKost">@else K @endif</span><b>RachaqaKost</b></a><p>Hunian nyaman, pengelolaan terpercaya.</p></footer>
 </body></html>
+

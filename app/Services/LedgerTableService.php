@@ -44,9 +44,10 @@ class LedgerTableService
         ];
     }
 
-    public function payments(array $filters): array
+    public function payments(array $filters, array $cycles = [], string $pageName = 'payment_page'): array
     {
         $query = Payment::query()->with(['tenant.room', 'recorder']);
+        if ($cycles) $query->whereIn('billing_cycle', $cycles);
 
         if ($filters['search']) {
             $like = $this->like($filters['search']);
@@ -73,7 +74,7 @@ class LedgerTableService
 
         $totalAmount = (float) (clone $query)->sum('amount');
         $paginator = $query->orderByDesc('paid_at')->orderByDesc('id')
-            ->paginate($filters['per_page'], ['*'], 'payment_page')->withQueryString();
+            ->paginate($filters['per_page'], ['*'], $pageName)->withQueryString();
 
         return [$paginator, $totalAmount];
     }
@@ -188,3 +189,4 @@ class LedgerTableService
         return DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
     }
 }
+

@@ -141,8 +141,8 @@ class DailyBookingTest extends TestCase
         $this->actingAs($owner)->patch(route('daily-bookings.confirm', $booking), [
             'room_id' => $booking->room_id, 'paid_at' => today()->toDateString(), 'method' => 'QRIS',
         ])->assertRedirect();
-        $this->actingAs($owner)->patch(route('daily-bookings.check-in', $booking))->assertRedirect();
         $this->assertNotNull($booking->fresh()->checked_in_at);
+        $this->actingAs($owner)->patch(route('daily-bookings.check-in', $booking))->assertSessionHasErrors('booking');
     }
 
     public function test_admin_cannot_mark_unpaid_or_future_guest_as_checked_in(): void
@@ -223,4 +223,80 @@ class DailyBookingTest extends TestCase
         $this->assertSame('PENDING', $expired->fresh()->status);
         $this->assertSame(1, DailyBookingPayment::count());
     }
+
+    public function test_monthly_action_routes_to_whatsapp_or_waiting_list_using_live_inventory(): void
+    {
+        $category = $this->setupInventory();
+        $this->get(route('home'))->assertOk()->assertSee('Reservasi Harian')->assertSee('Reservasi Bulanan');
+        $this->assertStringContainsString('wa.me', $this->get(route('waiting-list.show', $category))->headers->get('Location'));
+        $this->post(route('daily-bookings.store', $category), $this->payload())->assertRedirect();
+        $this->get(route('waiting-list.show', $category))->assertOk()->assertSee('Kirim Minat Waiting List');
+        $this->travel(21)->minutes();
+        $this->assertStringContainsString('wa.me', $this->get(route('waiting-list.show', $category))->headers->get('Location'));
+    }
+
+    public function test_admin_room_lookup_excludes_occupied_maintenance_and_overlapping_bookings(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'availability@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $reserved = Room::firstOrFail();
+        $this->post(route('daily-bookings.store', $category), $this->payload())->assertRedirect();
+        foreach (['TERISI', 'MAINTENANCE', 'KOSONG'] as $index => $status) {
+            $room = Room::create(['number' => '2.0'.$index, 'room_category_id' => $category->id, 'floor' => 2, 'status' => $status]);
+        }
+        $data = $this->payload();
+        $url = route('daily-bookings.admin-rooms', ['category' => $category, 'check_in' => $data['check_in'], 'check_out' => $data['check_out']]);
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonCount(1, 'rooms')->assertJsonPath('rooms.0.id', $room->id);
+        $booking = DailyBooking::firstOrFail();
+        $response = $this->actingAs($owner)->get(route('daily-bookings.admin'))->assertOk();
+        $this->assertEqualsCanonicalizing([$reserved->id, $room->id], $response->viewData('bookings')->first()->confirmationRooms->pluck('id')->all());
+    }
+
+    public function test_paid_walkin_automatically_appears_in_rooms_guests_and_consolidated_payments(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'integration@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $data = array_merge($this->payload(0), [
+            'room_category_id' => $category->id, 'payment_status' => 'PAID',
+            'paid_at' => today()->toDateString(), 'method' => 'Cash',
+        ]);
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), $data)->assertRedirect();
+        $booking = DailyBooking::firstOrFail();
+        $this->assertNotNull($booking->checked_in_at);
+        $this->assertSame('Check-in otomatis', $booking->operationalStayState());
+        $response = $this->get(route('dashboard', ['tab'=>'tenants']))->assertOk()->assertSee($booking->reference);
+        $this->assertSame($booking->id, $response->viewData('dailyGuests')->first()->id);
+        $this->assertSame('TERISI', $response->viewData('rooms')->first()->operational_status);
+        $this->assertCount(0, $response->viewData('monthlyAvailableIds'));
+        $this->get(route('dashboard', ['tab'=>'payments']))->assertOk()
+            ->assertSee('Riwayat Pembayaran Bulanan')->assertSee('Riwayat Pembayaran Harian/Mingguan')
+            ->assertSee($booking->reference)->assertViewHas('income', 300000.0);
+        $this->assertDatabaseCount('daily_booking_payments', 1);
+        $this->assertDatabaseCount('payments', 0);
+        $this->patch(route('daily-bookings.check-out', $booking))->assertRedirect();
+        $this->assertSame('Check-out', $booking->fresh()->operationalStayState());
+        $this->post(route('daily-bookings.admin-store'), $data)->assertSessionHasErrors('room_id');
+        $this->travel(2)->days();
+        $this->assertSame('KOSONG', $this->get(route('dashboard'))->assertOk()->viewData('rooms')->first()->operational_status);
+    }
+
+    public function test_advance_payment_activates_on_arrival_date_without_second_payment(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'advance@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), array_merge($this->payload(), [
+            'room_category_id' => $category->id, 'payment_status' => 'PAID',
+            'paid_at' => today()->toDateString(), 'method' => 'Transfer',
+        ]))->assertRedirect();
+        $booking = DailyBooking::firstOrFail();
+        $this->assertNull($booking->checked_in_at);
+        $this->assertSame('Lunas · Menunggu tanggal masuk', $booking->operationalStayState());
+        $this->travel(2)->days();
+        $this->assertSame('Check-in otomatis', $booking->fresh()->operationalStayState());
+        $this->assertSame('TERISI', $this->get(route('dashboard'))->assertOk()->viewData('rooms')->first()->operational_status);
+        $this->patch(route('daily-bookings.check-out', $booking))->assertRedirect();
+        $this->assertDatabaseCount('daily_booking_payments', 1);
+    }
 }
+

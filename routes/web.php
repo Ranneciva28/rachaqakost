@@ -16,6 +16,7 @@ Route::middleware('guest')->group(function(){Route::get('/login',[AuthController
 Route::middleware('auth')->group(function(){
  Route::get('/reservasi-admin',[DailyBookingController::class,'adminIndex'])->name('daily-bookings.admin');
  Route::get('/reservasi-admin/kategori/{category}/kalender',[DailyBookingController::class,'adminAvailability'])->whereNumber('category')->name('daily-bookings.admin-availability');
+ Route::get('/reservasi-admin/kategori/{category}/kamar-tersedia',[DailyBookingController::class,'adminAvailableRooms'])->whereNumber('category')->name('daily-bookings.admin-rooms');
  Route::post('/reservasi-admin',[DailyBookingController::class,'adminStore'])->name('daily-bookings.admin-store');
  Route::patch('/reservasi-admin/{booking}/check-in',[DailyBookingController::class,'checkIn'])->name('daily-bookings.check-in');
  Route::patch('/reservasi-admin/{booking}/check-out',[DailyBookingController::class,'checkOut'])->name('daily-bookings.check-out');
@@ -46,3 +47,4 @@ Route::middleware('auth')->group(function(){
  Route::post('/maintenances',[KostController::class,'maintenance'])->name('maintenances.store');
  Route::post('/users',[UserController::class,'store'])->name('users.store');Route::patch('/users/{user}',[UserController::class,'update'])->name('users.update');
 });
+
