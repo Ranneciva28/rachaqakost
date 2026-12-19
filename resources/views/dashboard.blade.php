@@ -107,8 +107,9 @@ $occupied=$rooms->where('operational_status','TERISI')->count();$empty=$rooms->w
 <article class="panel tablewrap"><table class="table"><thead><tr><th>Tamu</th><th>Kamar</th><th>Masuk</th><th>Keluar</th><th>Status</th><th>Pembayaran</th><th>Aksi</th></tr></thead><tbody>
 @forelse($dailyGuests as $guest)
 <tr><td><strong>{{ $guest->guest_name }}</strong><small>{{ $guest->guest_phone }} · {{ $guest->reference }}</small></td><td>#{{ $guest->room->number }}<small>{{ $guest->category->name }} · Harian</small></td><td>{{ $guest->check_in->format('d M Y') }}</td><td>{{ $guest->check_out->format('d M Y') }}</td><td><span class="badge">{{ $guest->operationalStayState() }}</span></td><td><strong>Rp {{ number_format($guest->payment->amount,0,',','.') }}</strong><small>Lunas · {{ $guest->payment->method }}</small></td><td>
+<div class="table-actions">@include('daily-bookings.actions', ['booking'=>$guest, 'source'=>'tenants', 'inDashboard'=>true])
 @if(today()->gte($guest->check_in) && !$guest->checked_out_at)<form method="post" action="{{ route('daily-bookings.check-out',$guest) }}" data-confirm="Catat check-out? Tanggal yang sudah dipesan tetap tertahan.">@csrf @method('PATCH')<button class="btn secondary small">Check-out</button></form>@endif
-</td></tr>
+</div></td></tr>
 @empty<tr><td colspan="7" class="empty">Belum ada reservasi harian lunas.</td></tr>@endforelse
 </tbody></table></article>
 <x-ledger-pagination :paginator="$dailyGuests" />
@@ -129,10 +130,10 @@ $occupied=$rooms->where('operational_status','TERISI')->count();$empty=$rooms->w
 @include('partials.tenant-payment-table', ['payments'=>$shortPayments, 'paymentFilteredTotal'=>$shortPaymentFilteredTotal])
 <h3>Reservasi harian (otomatis)</h3>
 <div class="ledger-result-summary"><span><b>{{ number_format($bookingPayments->total(),0,',','.') }}</b> reservasi ditemukan</span><span>Total <b>Rp {{ number_format($bookingPaymentFilteredTotal,0,',','.') }}</b></span></div>
-<article class="panel tablewrap"><table class="table"><thead><tr><th>Tanggal</th><th>Referensi / Tamu</th><th>Kamar</th><th>Menginap</th><th>Metode</th><th>Pencatat</th><th>Nominal</th></tr></thead><tbody>
+<article class="panel tablewrap"><table class="table"><thead><tr><th>Tanggal</th><th>Referensi / Tamu</th><th>Kamar</th><th>Menginap</th><th>Metode</th><th>Pencatat</th><th>Nominal</th><th>Aksi</th></tr></thead><tbody>
 @forelse($bookingPayments as $bp)
-<tr><td>{{ $bp->paid_at->format('d M Y') }}</td><td><strong>{{ $bp->booking->reference }}</strong><small>{{ $bp->booking->guest_name }}</small></td><td>#{{ $bp->booking->room->number }}</td><td>{{ $bp->booking->check_in->format('d M Y') }}–{{ $bp->booking->check_out->format('d M Y') }}</td><td>{{ $bp->method }}</td><td>{{ $bp->recorder->name }}</td><td><strong>Rp {{ number_format($bp->amount,0,',','.') }}</strong></td></tr>
-@empty<tr><td colspan="7" class="empty">Belum ada pembayaran reservasi harian dalam filter ini.</td></tr>@endforelse
+<tr><td>{{ $bp->paid_at->format('d M Y') }}</td><td><strong>{{ $bp->booking->reference }}</strong><small>{{ $bp->booking->guest_name }}</small></td><td>#{{ $bp->booking->room->number }}</td><td>{{ $bp->booking->check_in->format('d M Y') }}–{{ $bp->booking->check_out->format('d M Y') }}</td><td>{{ $bp->method }}</td><td>{{ $bp->recorder->name }}</td><td><strong>Rp {{ number_format($bp->amount,0,',','.') }}</strong></td><td><div class="table-actions">@include('daily-bookings.actions', ['booking'=>$bp->booking, 'source'=>'payments', 'inDashboard'=>true])</div></td></tr>
+@empty<tr><td colspan="8" class="empty">Belum ada pembayaran reservasi harian dalam filter ini.</td></tr>@endforelse
 </tbody></table></article>
 <x-ledger-pagination :paginator="$bookingPayments" />
 @endif
@@ -168,4 +169,5 @@ $occupied=$rooms->where('operational_status','TERISI')->count();$empty=$rooms->w
 <dialog class="modal" id="userModal"><div class="modalhead"><div><h2>Tambah user</h2><p>Buat akses Owner atau Penjaga.</p></div><button class="close" data-close>×</button></div><form class="form" method="post" action="{{ route('users.store') }}">@csrf<div class="field"><label>Nama</label><input name="name" required></div><div class="field"><label>Email</label><input type="email" name="email" required></div><div class="field"><label>Role</label><select name="role"><option value="PENJAGA">Penjaga</option><option value="OWNER">Owner</option></select></div><div class="formgrid"><div class="field"><label>Password awal</label><input type="password" name="password" minlength="10" required></div><div class="field"><label>Ulangi password</label><input type="password" name="password_confirmation" minlength="10" required></div></div><div class="modalfoot"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn">Tambah user</button></div></form></dialog>@endif
 @include('partials.waiting-list-modals')
 <script src="{{ asset('assets/rachaqakost.js') }}?v=20261028-payment-submit-guard"></script><script src="{{ asset('assets/confirm-actions.js') }}?v=20260905-3"></script></body></html>
+
 

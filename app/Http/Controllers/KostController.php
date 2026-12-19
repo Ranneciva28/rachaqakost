@@ -152,10 +152,11 @@ class KostController extends Controller
     public function tenantIn(Request $request)
     {
         $data=$request->validate(['room_id'=>['required','exists:rooms,id'],'name'=>['required','max:120'],'phone'=>['required','max:30'],'identity_number'=>['nullable','max:40'],'move_in'=>['required','date'],'next_due'=>['required','date','after_or_equal:move_in'],'billing_cycle'=>['required',Rule::in(['DAILY','WEEKLY','MONTHLY'])]]);
-        DB::transaction(function()use($data){
-            $categoryId=Room::whereKey($data['room_id'])->value('room_category_id');
+        $categoryId=Room::findOrFail($data['room_id'])->room_category_id;
+        DB::transaction(function()use($data,$categoryId){
             RoomCategory::whereKey($categoryId)->lockForUpdate()->firstOrFail();
             $room=Room::findOrFail($data['room_id']);
+            abort_if((int)$room->room_category_id !== (int)$categoryId,422,'Kategori kamar berubah. Muat ulang panel.');
             abort_if($room->status!=='KOSONG'||$room->activeTenant()->exists()||$this->roomHasUpcomingBooking($room),422,'Kamar tidak tersedia atau sudah dipesan untuk sewa harian.');
             Tenant::create($data+['active'=>true]);$room->update(['status'=>'TERISI']);
         });
@@ -430,4 +431,5 @@ class KostController extends Controller
         $lastStart=$start->copy()->addMonthsNoOverflow($count-1);$end=$start->copy()->addMonthsNoOverflow($count)->subDay();$label=$count===1?$start->translatedFormat('F Y'):$start->translatedFormat('F Y').' – '.$lastStart->translatedFormat('F Y');return[$label,$end];
     }
 }
+
 

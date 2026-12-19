@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\DailyBooking;
+use App\Models\DailyBookingAmendment;
+use App\Models\User;
 use App\Models\Room;
 use App\Models\RoomCategory;
 use Carbon\CarbonImmutable;
@@ -125,5 +127,122 @@ class DailyBookingService
             return $booking;
         }, 3);
     }
+
+    public function editableRooms(DailyBooking $booking, string $from, string $until)
+    {
+        $datesUnchanged = $booking->check_in->toDateString() === $from && $booking->check_out->toDateString() === $until;
+        $rooms = RoomCategory::where(fn ($q) => $q->where('daily_price', '>', 0)->orWhere('id', $booking->room_category_id))->orderBy('id')->get()->flatMap(
+            fn ($category) => $this->availableRooms($category, $from, $until, $booking->id)
+        );
+        // Corrections to contact/payment history must remain possible even if
+        // the original room is now occupied by a different monthly tenant.
+        if ($datesUnchanged && !$rooms->contains('id', $booking->room_id)) {
+            $rooms->push($booking->room);
+        }
+        return Room::with('category')->whereIn('id', $rooms->pluck('id'))->orderBy('number')->get();
+    }
+
+    public function updateBooking(DailyBooking $original, array $data, User $actor): DailyBooking
+    {
+        // Resolve the candidate category before opening the transaction so a
+        // MariaDB repeatable-read snapshot cannot predate the category locks.
+        $targetCategoryId = Room::findOrFail($data['room_id'])->room_category_id;
+        return DB::transaction(function () use ($original, $data, $actor, $targetCategoryId) {
+            // Same lock order as create/confirm; order both categories for a move.
+            RoomCategory::whereIn('id', [$original->room_category_id, $targetCategoryId])
+                ->orderBy('id')->lockForUpdate()->get();
+            $booking = DailyBooking::with('payment')->whereKey($original->id)->lockForUpdate()->firstOrFail();
+            if ((int)$booking->room_category_id !== (int)$original->room_category_id) {
+                throw ValidationException::withMessages(['booking' => 'Reservasi baru saja dipindahkan. Muat ulang halaman.']);
+            }
+            abort_if(($booking->status === 'CONFIRMED' || $booking->payment) && !$actor->isOwner(), 403);
+            $room = Room::with('category')->findOrFail($data['room_id']);
+            if ((int)$room->room_category_id !== (int)$targetCategoryId) {
+                throw ValidationException::withMessages(['room_id' => 'Kategori kamar baru saja berubah. Muat ulang halaman.']);
+            }
+            $from = CarbonImmutable::parse($data['check_in']);
+            $until = CarbonImmutable::parse($data['check_out']);
+            $nights = (int)$from->diffInDays($until);
+            if ($nights < 1 || $nights > 30) {
+                throw ValidationException::withMessages(['check_out' => 'Pilih 1–30 malam.']);
+            }
+            $scheduleChanged = (int)$booking->room_id !== (int)$room->id
+                || $booking->check_in->toDateString() !== $data['check_in']
+                || $booking->check_out->toDateString() !== $data['check_out'];
+
+            if ($scheduleChanged) {
+                // Don't rewrite physical stay history or resurrect a checked-out reservation.
+                if ($booking->checked_in_at && ($from->gt($booking->checked_in_at->copy()->startOfDay()) ||
+                    $until->lte($booking->checked_in_at->copy()->startOfDay()))) {
+                    throw ValidationException::withMessages(['check_in' => 'Rentang tanggal harus mencakup tanggal check-in yang sudah tercatat.']);
+                }
+                if ($booking->checked_out_at && $until->gt(today()) && $until->gt($booking->check_out)) {
+                    throw ValidationException::withMessages(['check_out' => 'Reservasi yang sudah check-out tidak dapat diperpanjang ke masa depan.']);
+                }
+                if ((int)$room->room_category_id !== (int)$booking->room_category_id && (float)$room->category->daily_price <= 0) {
+                    throw ValidationException::withMessages(['room_id' => 'Kategori tujuan tidak menerima reservasi harian.']);
+                }
+                if (!$this->availableRooms($room->category, $data['check_in'], $data['check_out'], $booking->id)->contains('id', $room->id)) {
+                    throw ValidationException::withMessages(['room_id' => 'Kamar tidak tersedia untuk seluruh rentang tanggal yang dipilih.']);
+                }
+            }
+            $total = $nights * (int)$data['nightly_rate'];
+            if ($booking->payment) {
+                // A price/date correction is not permission to invent a cash receipt.
+                if (!isset($data['paid_amount'], $data['paid_at'], $data['method']) || (int)$data['paid_amount'] !== $total) {
+                    throw ValidationException::withMessages(['paid_amount' => 'Nominal dana yang benar-benar diterima harus sama dengan total reservasi. Sistem belum mendukung pembayaran sebagian.']);
+                }
+                if ((float)$booking->payment->amount !== (float)$total && empty($data['confirm_payment_adjustment'])) {
+                    throw ValidationException::withMessages(['paid_amount' => 'Konfirmasi bahwa perubahan nominal dana sudah diverifikasi.']);
+                }
+            }
+            $before = $this->snapshot($booking);
+            $booking->update([
+                'room_id' => $room->id, 'room_category_id' => $room->room_category_id,
+                'guest_name' => $data['guest_name'], 'guest_phone' => $data['guest_phone'],
+                'check_in' => $data['check_in'], 'check_out' => $data['check_out'],
+                'nights' => $nights, 'nightly_rate' => $data['nightly_rate'], 'total_amount' => $total,
+            ]);
+            if ($booking->payment) {
+                $booking->payment->update(['amount' => $total, 'paid_at' => $data['paid_at'], 'method' => $data['method']]);
+                $this->autoCheckIn($booking, $actor->id);
+            }
+            $this->audit($booking, $actor, 'UPDATE', $before, $this->snapshot($booking->fresh('payment')));
+            return $booking;
+        }, 3);
+    }
+
+    public function deleteBooking(DailyBooking $original, User $actor): void
+    {
+        abort_unless($actor->isOwner(), 403);
+        DB::transaction(function () use ($original, $actor) {
+            RoomCategory::whereKey($original->room_category_id)->lockForUpdate()->firstOrFail();
+            $booking = DailyBooking::with('payment')->whereKey($original->id)->lockForUpdate()->firstOrFail();
+            if ((int)$booking->room_category_id !== (int)$original->room_category_id) {
+                throw ValidationException::withMessages(['booking' => 'Reservasi baru saja dipindahkan. Muat ulang halaman.']);
+            }
+            $this->audit($booking, $actor, 'DELETE_BOOKING', $this->snapshot($booking), null);
+            // The payment FK restricts deletion; remove both in one transaction.
+            $booking->payment()->delete();
+            $booking->delete();
+        }, 3);
+    }
+
+    private function snapshot(DailyBooking $booking): array
+    {
+        // Access tokens are credentials; do not copy them to the audit trail.
+        $data = $booking->attributesToArray();
+        unset($data['access_token']);
+        return ['booking' => $data, 'payment' => $booking->payment?->attributesToArray()];
+    }
+
+    private function audit(DailyBooking $booking, User $actor, string $action, array $before, ?array $after): void
+    {
+        DailyBookingAmendment::create([
+            'daily_booking_id' => $booking->id, 'reference' => $booking->reference,
+            'action' => $action, 'performed_by' => $actor->id, 'before' => $before, 'after' => $after,
+        ]);
+    }
 }
+
 

@@ -56,6 +56,7 @@
         @else<small>Batas pemesanan: {{ $booking->hold_expires_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB</small>@endif
         <p class="stay-state">{{ $booking->operationalStayState() }} @if($booking->checked_out_at) · {{ $booking->checked_out_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB @endif</p>
         <div class="admin-actions">
+            @include('daily-bookings.actions', ['booking'=>$booking, 'source'=>'reservations', 'inDashboard'=>false])
             @if($booking->status==='CONFIRMED' && $booking->payment && today()->gte($booking->check_in) && !$booking->checked_out_at)
                 <form method="post" action="{{ route('daily-bookings.check-out',$booking) }}" onsubmit="return confirm('Catat check-out? Jadwal kamar tetap tertahan sampai tanggal keluar yang dipesan.')">@csrf @method('PATCH')<button class="secondary">Check-out tamu</button></form>
             @endif
@@ -82,4 +83,5 @@
 </main>
 @if($selectedCategory)<script>window.dailyRate = {{ (float)$selectedCategory->daily_price }};</script><script src="{{ asset('assets/daily-booking.js') }}?v=5" defer></script><script src="{{ asset('assets/admin-daily-booking.js') }}?v=1" defer></script>@endif
 </body></html>
+
 
