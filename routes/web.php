@@ -4,10 +4,10 @@ Route::get('/',[HomeController::class,'index'])->name('home');
 Route::get('/media/{media}',[MediaController::class,'show'])->whereNumber('media')->name('media.public');
 Route::get('/kategori-kamar/{category}',[HomeController::class,'category'])->whereNumber('category')->name('categories.facilities');
 Route::get('/reservasi-harian/{category}',[DailyBookingController::class,'show'])->whereNumber('category')->name('daily-bookings.create');
-Route::get('/reservasi-harian/{category}/kalender',[DailyBookingController::class,'availability'])->whereNumber('category')->middleware('throttle:60,1')->name('daily-bookings.availability');
-Route::post('/reservasi-harian/{category}',[DailyBookingController::class,'store'])->whereNumber('category')->middleware('throttle:3,10')->name('daily-bookings.store');
-Route::get('/reservasi/status/{token}',[DailyBookingController::class,'status'])->middleware('throttle:30,1')->name('daily-bookings.status');
-Route::post('/reservasi/status/{token}/lakukan-pembayaran',[DailyBookingController::class,'paymentInquiry'])->middleware('throttle:5,10')->name('daily-bookings.payment-inquiry');
+Route::get('/reservasi-harian/{category}/kalender',[DailyBookingController::class,'availability'])->whereNumber('category')->middleware('throttle:daily-calendar')->name('daily-bookings.availability');
+Route::post('/reservasi-harian/{category}',[DailyBookingController::class,'store'])->whereNumber('category')->middleware('throttle:daily-create')->name('daily-bookings.store');
+Route::get('/reservasi/status/{token}',[DailyBookingController::class,'status'])->middleware('throttle:daily-status')->name('daily-bookings.status');
+Route::post('/reservasi/status/{token}/lakukan-pembayaran',[DailyBookingController::class,'paymentInquiry'])->middleware('throttle:daily-payment-inquiry')->name('daily-bookings.payment-inquiry');
 Route::get('/waiting-list/{category}',[WaitingListController::class,'show'])->whereNumber('category')->middleware('throttle:60,1')->name('waiting-list.show');
 Route::post('/waiting-list/{category}',[WaitingListController::class,'store'])->whereNumber('category')->middleware('throttle:5,10')->name('waiting-list.store');
 Route::get('/formpenghuni/{token}',[TenantDataFormController::class,'publicShow'])->middleware('throttle:60,1')->name('tenant-form.public');
@@ -47,4 +47,5 @@ Route::middleware('auth')->group(function(){
  Route::post('/maintenances',[KostController::class,'maintenance'])->name('maintenances.store');
  Route::post('/users',[UserController::class,'store'])->name('users.store');Route::patch('/users/{user}',[UserController::class,'update'])->name('users.update');
 });
+
 

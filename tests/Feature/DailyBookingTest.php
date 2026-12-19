@@ -320,5 +320,57 @@ class DailyBookingTest extends TestCase
         $this->assertEquals(1900000, $response->viewData('income'));
         $this->assertEquals(1900000, $this->get(route('finance'))->assertOk()->viewData('income'));
     }
+
+    public function test_calendar_status_and_payment_requests_have_independent_limits(): void
+    {
+        $category = $this->setupInventory();
+        $calendar = route('daily-bookings.availability', ['category' => $category, 'month' => today()->format('Y-m')]);
+        for ($i = 0; $i < 8; $i++) {
+            $this->getJson($calendar)->assertOk();
+        }
+        // Previously the first three calendar requests could exhaust the POST quota.
+        $response = $this->post(route('daily-bookings.store', $category), $this->payload());
+        $booking = DailyBooking::firstOrFail();
+        $response->assertRedirect(route('daily-bookings.status', $booking->access_token));
+        for ($i = 0; $i < 8; $i++) {
+            $this->get(route('daily-bookings.status', $booking->access_token))->assertOk();
+        }
+        $this->post(route('daily-bookings.payment-inquiry', $booking->access_token))->assertRedirect();
+        $this->assertSame('PENDING', $booking->fresh()->status);
+        $this->assertDatabaseCount('daily_booking_payments', 0);
+    }
+
+    public function test_booking_limit_redirects_browser_back_with_input_and_keeps_calendar_working(): void
+    {
+        $category = $this->setupInventory();
+        $url = route('daily-bookings.create', $category);
+        for ($i = 0; $i < 6; $i++) {
+            $this->from($url)->post(route('daily-bookings.store', $category), ['guest_name' => 'Tamu Uji'])->assertSessionHasErrors('guest_phone');
+        }
+        $response = $this->from($url)->post(route('daily-bookings.store', $category), $this->payload());
+        $response->assertStatus(303)->assertRedirect($url)->assertSessionHasErrors('booking');
+        $this->assertEquals('Tamu Uji', session()->getOldInput('guest_name'));
+        $this->assertDatabaseCount('daily_bookings', 0);
+        $this->get($url)->assertOk()->assertSee('Terlalu banyak percobaan reservasi');
+        $this->getJson(route('daily-bookings.availability', ['category' => $category, 'month' => today()->format('Y-m')]))->assertOk();
+        $this->postJson(route('daily-bookings.store', $category), $this->payload())->assertStatus(429)->assertHeader('Retry-After');
+    }
+
+    public function test_payment_limit_returns_to_status_without_marking_booking_paid(): void
+    {
+        $category = $this->setupInventory();
+        $this->post(route('daily-bookings.store', $category), $this->payload())->assertRedirect();
+        $booking = DailyBooking::firstOrFail();
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('daily-bookings.payment-inquiry', $booking->access_token))->assertRedirect();
+        }
+        $status = route('daily-bookings.status', $booking->access_token);
+        $this->post(route('daily-bookings.payment-inquiry', $booking->access_token))
+            ->assertStatus(303)->assertRedirect($status)->assertSessionHasErrors('booking');
+        $this->get($status)->assertOk()->assertSee('Terlalu banyak permintaan pembayaran');
+        $this->assertSame('PENDING', $booking->fresh()->status);
+        $this->assertDatabaseCount('daily_booking_payments', 0);
+    }
 }
+
 

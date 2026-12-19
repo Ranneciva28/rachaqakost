@@ -3,7 +3,7 @@
 <body><main class="booking-shell">
 <a class="back" href="{{ route('home') }}#pilihan-kamar">← Kembali ke homepage</a>
 <header><span class="eyebrow">RESERVASI HARIAN</span><h1>{{ $category->name }}</h1><p>Rp {{ number_format($category->daily_price,0,',','.') }} / malam · Pilih tanggal masuk lalu tanggal keluar pada kalender.</p></header>
-@if($errors->any())<div class="alert">{{ $errors->first() }}</div>@endif
+@if($errors->any())<div class="alert" role="alert">{{ $errors->first() }}</div>@endif
 <div class="booking-grid">
     <section class="card calendar-card">
         <div class="calendar-heading"><div><h2>Kalender ketersediaan</h2><p>Klik tanggal masuk, lalu tanggal keluar. Di HP, cukup ketuk dua tanggal; di desktop bisa juga tarik rentangnya.</p></div></div>
@@ -26,5 +26,6 @@
         </form>
     </section>
 </div></main>
-<script>window.dailyRate = {{ (float)$category->daily_price }};</script><script src="{{ asset('assets/daily-booking.js') }}?v=2" defer></script>
+<script>window.dailyRate = {{ (float)$category->daily_price }};</script><script src="{{ asset('assets/daily-booking.js') }}?v=5" defer></script>
 </body></html>
+
