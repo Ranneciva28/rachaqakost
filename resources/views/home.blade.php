@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"><style>.daily-booking-entry{display:block;margin:18px 0;padding:14px 18px;border-radius:14px;text-align:center;background:#e2f1eb;border:1px solid #afd5c7;color:#164f42;font-weight:800;text-decoration:none}.daily-booking-entry:hover{background:#cce8dc}.location .map-address{color:inherit;text-decoration:underline;text-underline-offset:3px}</style></head>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20261219-facility-button"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"><style>.daily-booking-entry{display:block;margin:18px 0;padding:14px 18px;border-radius:14px;text-align:center;background:#e2f1eb;border:1px solid #afd5c7;color:#164f42;font-weight:800;text-decoration:none}.daily-booking-entry:hover{background:#cce8dc}.location .map-address{color:inherit;text-decoration:underline;text-underline-offset:3px}</style></head>
 <body>
 @php
     $waNumber=preg_replace('/\D+/','',$settings['site_admin_whatsapp']);if(str_starts_with($waNumber,'0'))$waNumber='62'.substr($waNumber,1);
@@ -40,7 +40,7 @@
                 <div class="prices"><div><small>Harian</small><b>Rp {{ number_format($category->daily_price,0,',','.') }}</b></div><div><small>Mingguan</small><b>Rp {{ number_format($category->weekly_price,0,',','.') }}</b></div><div class="featured"><small>Bulanan</small><b>Rp {{ number_format($category->monthly_price,0,',','.') }}</b></div></div>
                 @if((float)$category->daily_price>0)<a class="daily-booking-entry" href="{{ route('daily-bookings.create',$category) }}">Reservasi Harian →</a>@endif
                 <div class="room-actions {{ $availableCount===0?'is-full':'' }}">
-                    <a class="facility-button" href="{{ route('categories.facilities',$category) }}"><span class="facility-button-icon" aria-hidden="true">✦</span><span class="facility-button-label"><small>DETAIL KAMAR</small><b>Lihat Fasilitas</b></span><span class="facility-button-arrow" aria-hidden="true">→</span></a>
+                    <a class="facility-button" href="{{ route('categories.facilities',$category) }}">Lihat Fasilitas</a>
                     @if($availableCount===0)
                         <a class="waiting-button" href="{{ route('waiting-list.show',$category) }}">Reservasi Bulanan · Waiting List →</a>
                     @else
@@ -55,4 +55,5 @@
 <section class="location" id="lokasi"><div><span class="eyebrow">LOKASI</span><h2>Mudah ditanyakan, mudah ditemukan.</h2><p><a class="map-address" href="{{ $mapsUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Buka alamat Rachaqa Kost di Google Maps">{{ $settings['site_address'] }} · Buka Google Maps ↗</a></p></div><a href="{{ $wa() }}" target="_blank" rel="noopener">Hubungi Admin RachaqaKost</a></section>
 </main><footer><a class="site-brand" href="#top"><span>@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo RachaqaKost">@else K @endif</span><b>RachaqaKost</b></a><p>Hunian nyaman, pengelolaan terpercaya.</p></footer>
 </body></html>
+
 

@@ -80,6 +80,6 @@
 @empty<div class="card">Belum ada reservasi untuk filter ini.</div>@endforelse</div>
 {{ $bookings->links() }}
 </main>
-@if($selectedCategory)<script>window.dailyRate = {{ (float)$selectedCategory->daily_price }};</script><script src="{{ asset('assets/daily-booking.js') }}?v=4" defer></script><script src="{{ asset('assets/admin-daily-booking.js') }}?v=1" defer></script>@endif
+@if($selectedCategory)<script>window.dailyRate = {{ (float)$selectedCategory->daily_price }};</script><script src="{{ asset('assets/daily-booking.js') }}?v=5" defer></script><script src="{{ asset('assets/admin-daily-booking.js') }}?v=1" defer></script>@endif
 </body></html>
 

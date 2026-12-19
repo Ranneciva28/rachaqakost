@@ -1,5 +1,6 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Status reservasi {{ $booking->reference }}</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/daily-booking.css') }}?v=2"></head>
 <body><main class="booking-shell narrow"><a class="back" href="{{ route('home') }}">← Homepage</a><section class="card">
+    @if($errors->any())<div class="alert" role="alert">{{ $errors->first() }}</div>@endif
     <span class="eyebrow">{{ $booking->reference }}</span><h1>Reservasi {{ $booking->category->name }}</h1>
     <p>{{ $booking->check_in->format('d/m/Y') }} – {{ $booking->check_out->format('d/m/Y') }} · {{ $booking->nights }} malam</p>
     <div class="total">Total: Rp {{ number_format($booking->total_amount,0,',','.') }}</div>
@@ -16,3 +17,4 @@
     @endif
     <p class="fineprint">Simpan tautan halaman ini untuk memantau status. Jangan membagikannya kepada orang lain.</p>
 </section></main></body></html>
+
