@@ -11,7 +11,7 @@
 </head>
 <body>
 @php
-    $availableRooms=$category->rooms->where('status','KOSONG');
+    $availableRooms=$category->rooms->whereIn('id',$category->availableMonthlyIds);
     $availableCount=$availableRooms->count();
     $floors=collect([1,2])->merge($category->rooms->pluck('floor'))->unique()->sort()->values();
     $facilities=collect($category->facilities??[])->map(fn($facility)=>trim((string)$facility))->filter()->values();
@@ -27,7 +27,7 @@
 <main>
     <section class="detail-hero">
         <div class="detail-heading"><span class="eyebrow">KATEGORI KAMAR</span><h1>{{ $category->name }}</h1><p>Lihat fasilitas, pilihan harga, foto kamar, dan ketersediaan terbaru sebelum menentukan pilihan.</p></div>
-        <div class="detail-availability {{ $availableCount===0?'is-full':'' }}"><small>KETERSEDIAAN TERKINI</small><strong>{{ $availableCount===0?'Penuh':$availableCount.' Kamar Tersedia' }}</strong><div>@foreach($floors as $floor)<span>Lantai {{ $floor }} <b>{{ $availableRooms->where('floor',$floor)->count() }}</b></span>@endforeach</div></div>
+        <div class="detail-availability {{ $availableCount===0?'is-full':'' }}"><small>KETERSEDIAAN BULANAN</small><strong>{{ $availableCount===0?'Penuh':$availableCount.' Kamar Tersedia' }}</strong><div>@foreach($floors as $floor)<span>Lantai {{ $floor }} <b>{{ $availableRooms->where('floor',$floor)->count() }}</b></span>@endforeach</div></div>
     </section>
 
     <section class="detail-layout">
@@ -42,7 +42,8 @@
         <aside class="detail-summary">
             <span class="eyebrow">PILIHAN SEWA</span><h2>Harga {{ $category->name }}</h2>
             <div class="detail-prices"><div><small>Harian</small><b>Rp {{ number_format($category->daily_price,0,',','.') }}</b></div><div><small>Mingguan</small><b>Rp {{ number_format($category->weekly_price,0,',','.') }}</b></div><div class="featured"><small>Bulanan</small><b>Rp {{ number_format($category->monthly_price,0,',','.') }}</b></div></div>
-            @if($availableCount===0)<a class="detail-primary" href="{{ route('waiting-list.show',$category) }}">Isi Form Waiting List</a>@else<a class="detail-primary" href="{{ $waUrl }}" target="_blank" rel="noopener">Tanya Ketersediaan via WhatsApp</a>@endif
+            @if((float)$category->daily_price>0)<a class="detail-primary" href="{{ route('daily-bookings.create',$category) }}">Reservasi Harian</a>@endif
+            <a class="detail-secondary" href="{{ route('waiting-list.show',$category) }}">Reservasi Bulanan{{ $availableCount===0?' · Waiting List':'' }}</a>
             <a class="detail-secondary" href="{{ route('home') }}#pilihan-kamar">Lihat Kategori Lain</a>
         </aside>
     </section>
@@ -67,3 +68,4 @@
 @endif
 </body>
 </html>
+

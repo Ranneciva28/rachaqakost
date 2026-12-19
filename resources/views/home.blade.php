@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"><style>.daily-booking-entry{display:block;margin:18px 0;padding:14px 18px;border-radius:14px;text-align:center;background:#e2f1eb;border:1px solid #afd5c7;color:#164f42;font-weight:800;text-decoration:none}.daily-booking-entry:hover{background:#cce8dc}</style></head>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"><style>.daily-booking-entry{display:block;margin:18px 0;padding:14px 18px;border-radius:14px;text-align:center;background:#e2f1eb;border:1px solid #afd5c7;color:#164f42;font-weight:800;text-decoration:none}.daily-booking-entry:hover{background:#cce8dc}.location .map-address{color:inherit;text-decoration:underline;text-underline-offset:3px}</style></head>
 <body>
 @php
     $waNumber=preg_replace('/\D+/','',$settings['site_admin_whatsapp']);if(str_starts_with($waNumber,'0'))$waNumber='62'.substr($waNumber,1);
+    $mapsUrl='https://www.google.com/maps/search/?api=1&query='.rawurlencode('Rachaqa Kost, '.$settings['site_address']);
     $wa=function($category='kamar')use($waNumber,$settings){$message=str_replace('{kategori}',$category,$settings['site_whatsapp_message']);return 'https://wa.me/'.$waNumber.'?text='.rawurlencode($message);};
 @endphp
 <header class="site-nav"><a class="site-brand" href="#top"><span>@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo RachaqaKost">@else K @endif</span><b>RachaqaKost</b></a><nav><a href="#pilihan-kamar">Pilihan kamar</a><a href="#tentang">Tentang</a><a href="#lokasi">Lokasi</a><a class="nav-wa" href="{{ $wa() }}" target="_blank" rel="noopener">Chat WhatsApp</a></nav></header>
@@ -24,7 +25,7 @@
     <div class="room-cards">
     @forelse($categories as $category)
         @php
-            $availableRooms=$category->rooms->whereIn('id',$category->availableTodayIds);
+            $availableRooms=$category->rooms->whereIn('id',$category->availableMonthlyIds);
             $availableCount=$availableRooms->count();
             $floors=collect([1,2])->merge($category->rooms->pluck('floor'))->unique()->sort()->values();
         @endphp
@@ -33,17 +34,17 @@
             <div class="room-copy">
                 <div class="room-head"><div><small>KATEGORI</small><h3>{{ $category->name }}</h3></div><span>{{ $category->rooms_count }} kamar</span></div>
                 <div class="availability {{ $availableCount===0?'is-full':'' }}">
-                    <div><small>KUOTA KAMAR</small><strong>{{ $availableCount===0?'Penuh':$availableCount.' Kamar Tersedia' }}</strong></div>
+                    <div><small>KUOTA BULANAN</small><strong>{{ $availableCount===0?'Penuh':$availableCount.' Kamar Tersedia' }}</strong></div>
                     <div class="floor-quota">@foreach($floors as $floor)<span>Lantai {{ $floor }} <b>{{ $availableRooms->where('floor',$floor)->count() }}</b></span>@endforeach</div>
                 </div>
                 <div class="prices"><div><small>Harian</small><b>Rp {{ number_format($category->daily_price,0,',','.') }}</b></div><div><small>Mingguan</small><b>Rp {{ number_format($category->weekly_price,0,',','.') }}</b></div><div class="featured"><small>Bulanan</small><b>Rp {{ number_format($category->monthly_price,0,',','.') }}</b></div></div>
-                @if((float)$category->daily_price>0)<a class="daily-booking-entry" href="{{ route('daily-bookings.create',$category) }}">Cek tanggal & reservasi harian →</a>@endif
+                @if((float)$category->daily_price>0)<a class="daily-booking-entry" href="{{ route('daily-bookings.create',$category) }}">Reservasi Harian →</a>@endif
                 <div class="room-actions {{ $availableCount===0?'is-full':'' }}">
                     <a class="facility-button" href="{{ route('categories.facilities',$category) }}"><span class="facility-button-icon" aria-hidden="true">✦</span><span class="facility-button-label"><small>DETAIL KAMAR</small><b>Lihat Fasilitas</b></span><span class="facility-button-arrow" aria-hidden="true">→</span></a>
                     @if($availableCount===0)
-                        <a class="waiting-button" href="{{ route('waiting-list.show',$category) }}">Isi Waiting List →</a>
+                        <a class="waiting-button" href="{{ route('waiting-list.show',$category) }}">Reservasi Bulanan · Waiting List →</a>
                     @else
-                        <a class="interest" href="{{ $wa($category->name) }}" target="_blank" rel="noopener">Saya Minat →</a>
+                        <a class="interest" href="{{ route('waiting-list.show',$category) }}">Reservasi Bulanan →</a>
                     @endif
                 </div>
             </div>
@@ -51,6 +52,7 @@
     @empty<div class="empty-categories">Pilihan kamar sedang diperbarui. Hubungi Admin untuk informasi ketersediaan.</div>@endforelse
     </div>
 </section>
-<section class="location" id="lokasi"><div><span class="eyebrow">LOKASI</span><h2>Mudah ditanyakan, mudah ditemukan.</h2><p>{{ $settings['site_address'] }}</p></div><a href="{{ $wa() }}" target="_blank" rel="noopener">Hubungi Admin RachaqaKost</a></section>
+<section class="location" id="lokasi"><div><span class="eyebrow">LOKASI</span><h2>Mudah ditanyakan, mudah ditemukan.</h2><p><a class="map-address" href="{{ $mapsUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Buka alamat Rachaqa Kost di Google Maps">{{ $settings['site_address'] }} · Buka Google Maps ↗</a></p></div><a href="{{ $wa() }}" target="_blank" rel="noopener">Hubungi Admin RachaqaKost</a></section>
 </main><footer><a class="site-brand" href="#top"><span>@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo RachaqaKost">@else K @endif</span><b>RachaqaKost</b></a><p>Hunian nyaman, pengelolaan terpercaya.</p></footer>
 </body></html>
+

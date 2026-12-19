@@ -15,7 +15,7 @@ class FinanceController extends Controller
         abort_unless($request->user()->isOwner(), 403);
 
         [$from, $to] = $this->reportRange($request);
-        $paymentRecords = Payment::whereBetween('paid_at', [$from->toDateString(), $to->toDateString()])->get(['amount', 'paid_at']);
+        $paymentRecords = Payment::whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString())->get(['amount', 'paid_at']);
         $bookingRecords = DailyBookingPayment::whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString())->get(['amount', 'paid_at']);
         $expenseRecords = Expense::whereBetween('spent_at', [$from->toDateString(), $to->toDateString()])->get(['amount', 'spent_at', 'category']);
         $categoryMap = ExpenseCategory::all()->keyBy('name');
@@ -51,7 +51,7 @@ class FinanceController extends Controller
         $days = $from->diffInDays($to) + 1;
         $previousTo = $from->copy()->subDay()->endOfDay();
         $previousFrom = $previousTo->copy()->subDays($days - 1)->startOfDay();
-        $previousIncome = (float) Payment::whereBetween('paid_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->sum('amount')
+        $previousIncome = (float) Payment::whereDate('paid_at', '>=', $previousFrom->toDateString())->whereDate('paid_at', '<=', $previousTo->toDateString())->sum('amount')
             + (float) DailyBookingPayment::whereDate('paid_at', '>=', $previousFrom->toDateString())->whereDate('paid_at', '<=', $previousTo->toDateString())->sum('amount');
         $previousExpenses = Expense::whereBetween('spent_at', [$previousFrom->toDateString(), $previousTo->toDateString()])->get(['amount', 'category']);
         $previousExpenseTotal = (float) $previousExpenses->sum('amount');
@@ -75,7 +75,7 @@ class FinanceController extends Controller
         $paymentRoomSummary = Payment::query()
             ->join('tenants', 'tenants.id', '=', 'payments.tenant_id')
             ->join('rooms', 'rooms.id', '=', 'tenants.room_id')
-            ->whereBetween('payments.paid_at', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('payments.paid_at', '>=', $from->toDateString())->whereDate('payments.paid_at', '<=', $to->toDateString())
             ->groupBy('rooms.id', 'rooms.number')
             ->orderBy('rooms.number')
             ->get([
@@ -115,7 +115,7 @@ class FinanceController extends Controller
 
         $paymentDetailQuery = Payment::query()
             ->with(['tenant.room'])
-            ->whereBetween('paid_at', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('paid_at', '>=', $from->toDateString())->whereDate('paid_at', '<=', $to->toDateString())
             ->when($selectedPaymentRoom, fn ($query) => $query->whereHas(
                 'tenant',
                 fn ($tenantQuery) => $tenantQuery->where('room_id', $selectedPaymentRoom)
@@ -226,3 +226,4 @@ class FinanceController extends Controller
         return round(($current - $previous) / abs($previous) * 100, 1);
     }
 }
+

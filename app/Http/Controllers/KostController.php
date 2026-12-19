@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Services\LedgerTableService;
+use App\Services\DailyBookingService;
 
 class KostController extends Controller
 {
@@ -20,9 +21,29 @@ class KostController extends Controller
         [$reportFrom, $reportTo] = $this->reportRange($request);
         [$cashflowFrom, $cashflowTo] = $this->cashflowRange($request);
         $rooms = Room::with(['category', 'activeTenant'])->withCount(['tenants', 'maintenances', 'importRows'])->orderBy('floor')->orderBy('number')->get();
+        // Daily bookings are the authoritative occupancy record for short stays.
+        // Do not copy them into tenants or payments (which have recurring billing semantics).
+        $today = today()->toDateString();
+        $currentBookings = DailyBooking::with('payment')->whereDate('check_in', '<=', $today)->whereDate('check_out', '>', $today)
+            ->where(fn ($q) => $q->where('status', 'CONFIRMED')
+                ->orWhere(fn ($q) => $q->whereIn('status', ['PENDING', 'REPORTED'])->where('hold_expires_at', '>', now())))
+            ->get()->keyBy('room_id');
+        $categories = RoomCategory::with(['photos'=>fn($q)=>$q->metadata()])->withCount('rooms')->orderBy('name')->get();
+        $monthlyAvailableIds = collect();
+        $bookingService = app(DailyBookingService::class);
+        foreach ($categories as $category) {
+            $ids = $bookingService->monthlyAvailableRooms($category)->pluck('id');
+            $category->available_rooms_count = $ids->count();
+            $monthlyAvailableIds = $monthlyAvailableIds->merge($ids);
+        }
+        foreach ($rooms as $room) {
+            $room->setRelation('currentBooking', $currentBookings->get($room->id));
+            $room->operational_status = $room->status === 'MAINTENANCE' ? 'MAINTENANCE'
+                : (($room->status === 'TERISI' || $room->activeTenant || $room->currentBooking) ? 'TERISI' : 'KOSONG');
+        }
         $tenants = Tenant::with(['room.category', 'tenantForm'])->where('active', true)->orderBy('next_due')->get();
         [$cashflow, $cashflowGranularity] = $this->cashflowSeries($cashflowFrom, $cashflowTo);
-        $incomeQuery = Payment::whereBetween('paid_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
+        $incomeQuery = Payment::whereDate('paid_at', '>=', $reportFrom->toDateString())->whereDate('paid_at', '<=', $reportTo->toDateString());
         $expenseQuery = Expense::whereBetween('spent_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
         $bookingIncomeQuery = DailyBookingPayment::whereDate('paid_at','>=',$reportFrom->toDateString())->whereDate('paid_at','<=',$reportTo->toDateString());
         $income = (float) (clone $incomeQuery)->sum('amount') + (float) (clone $bookingIncomeQuery)->sum('amount');
@@ -33,9 +54,10 @@ class KostController extends Controller
         if (!in_array($activeTab, $allowed, true) || (in_array($activeTab,$ownerTabs,true) && !$request->user()->isOwner())) $activeTab = 'dashboard';
         $paymentFilters=$ledger->paymentFilters($request);
         $expenseFilters=$ledger->expenseFilters($request);
-        $payments=collect();$bookingPayments=collect();$expenses=collect();$paymentFilteredTotal=0.0;$bookingPaymentFilteredTotal=0.0;$expenseFilteredTotal=0.0;
+        $payments=collect();$shortPayments=collect();$shortPaymentFilteredTotal=0.0;$bookingPayments=collect();$expenses=collect();$paymentFilteredTotal=0.0;$bookingPaymentFilteredTotal=0.0;$expenseFilteredTotal=0.0;
         if($activeTab==='payments'){
-            [$payments,$paymentFilteredTotal]=$ledger->payments($paymentFilters);
+            [$payments,$paymentFilteredTotal]=$ledger->payments($paymentFilters, ['MONTHLY'], 'payment_page');
+            [$shortPayments,$shortPaymentFilteredTotal]=$ledger->payments($paymentFilters, ['DAILY','WEEKLY'], 'short_payment_page');
             [$bookingPayments,$bookingPaymentFilteredTotal]=$ledger->bookingPayments($paymentFilters);
         }
         if($activeTab==='expenses')[$expenses,$expenseFilteredTotal]=$ledger->expenses($expenseFilters);
@@ -52,15 +74,21 @@ class KostController extends Controller
             $waitingCounts=WaitingListEntry::selectRaw('status, COUNT(*) total')->groupBy('status')->pluck('total','status');
         }
 
+        $dailyGuests = $activeTab === 'tenants'
+            ? DailyBooking::with(['category','room','payment'])->where('status', 'CONFIRMED')->whereHas('payment')
+                ->orderByRaw('CASE WHEN DATE(check_out) > ? AND checked_out_at IS NULL THEN 0 ELSE 1 END', [$today])
+                ->orderByDesc('check_in')->paginate(25, ['*'], 'daily_guest_page')->withQueryString()
+            : collect();
+
         return view('dashboard', [
-            'activeTab'=>$activeTab, 'rooms'=>$rooms, 'categories'=>RoomCategory::with(['photos'=>fn($q)=>$q->metadata()])->withCount(['rooms','rooms as available_rooms_count'=>fn($q)=>$q->where('status','KOSONG')])->orderBy('name')->get(),
+            'activeTab'=>$activeTab, 'rooms'=>$rooms, 'categories'=>$categories, 'monthlyAvailableIds'=>$monthlyAvailableIds, 'dailyGuests'=>$dailyGuests,
             'tenants'=>$tenants, 'tenantHistory'=>Tenant::with(['room.category','tenantForm'])->where('active',false)->latest('move_out')->limit(40)->get(),
             'tenantFormDrafts'=>TenantDataForm::with('tenant.room')->where('status','PENDING_APPROVAL')->latest('submitted_at')->get(),
             'formSections'=>TenantFormSection::with('fields')->orderBy('position')->orderBy('id')->get(),
             'websiteSettings'=>$this->websiteSettings(), 'homepageHero'=>MediaFile::metadata()->where('kind','HERO')->latest()->first(),
             'homepagePromoBanner'=>MediaFile::metadata()->where('kind','PROMO_BANNER')->latest()->first(),
             'paymentTenants'=>Tenant::with('room.category')->orderByDesc('active')->orderBy('name')->get(),
-            'payments'=>$payments, 'bookingPayments'=>$bookingPayments, 'paymentFilters'=>$paymentFilters, 'paymentFilteredTotal'=>$paymentFilteredTotal, 'bookingPaymentFilteredTotal'=>$bookingPaymentFilteredTotal,
+            'payments'=>$payments, 'shortPayments'=>$shortPayments, 'shortPaymentFilteredTotal'=>$shortPaymentFilteredTotal, 'bookingPayments'=>$bookingPayments, 'paymentFilters'=>$paymentFilters, 'paymentFilteredTotal'=>$paymentFilteredTotal, 'bookingPaymentFilteredTotal'=>$bookingPaymentFilteredTotal,
             'expenses'=>$expenses, 'expenseFilters'=>$expenseFilters, 'expenseFilteredTotal'=>$expenseFilteredTotal,
             'ledgerPageSizes'=>LedgerTableService::PAGE_SIZES,
             'expenseCategories'=>ExpenseCategory::orderByDesc('is_system')->orderBy('name')->get(),
@@ -361,7 +389,7 @@ class KostController extends Controller
     private function roomHasUpcomingBooking(Room $room):bool
     {
         return DailyBooking::where('room_id',$room->id)
-            ->where('check_out','>',today()->toDateString())
+            ->whereDate('check_out','>',today()->toDateString())
             ->where(fn($q)=>$q->where('status','CONFIRMED')
                 ->orWhere(fn($q)=>$q->whereIn('status',['PENDING','REPORTED'])->where('hold_expires_at','>',now())))
             ->exists();
@@ -378,7 +406,7 @@ class KostController extends Controller
     private function cashflowRange(Request $request):array{$from=$request->string('cashflow_from')->value();$to=$request->string('cashflow_to')->value();$from=Carbon::hasFormat($from,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$from)->startOfDay():now()->subMonths(5)->startOfMonth();$to=Carbon::hasFormat($to,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$to)->endOfDay():now()->endOfDay();if($from->gt($to))[$from,$to]=[$to->copy()->startOfDay(),$from->copy()->endOfDay()];$latest=$from->copy()->addYear()->subDay()->endOfDay();if($to->gt($latest))$to=$latest;return[$from,$to];}
     private function cashflowSeries(Carbon $from,Carbon $to):array
     {
-        $payments=Payment::whereBetween('paid_at',[$from->toDateString(),$to->toDateString()])->get(['amount','paid_at']);
+        $payments=Payment::whereDate('paid_at','>=',$from->toDateString())->whereDate('paid_at','<=',$to->toDateString())->get(['amount','paid_at']);
         $bookingPayments=DailyBookingPayment::whereDate('paid_at','>=',$from->toDateString())->whereDate('paid_at','<=',$to->toDateString())->get(['amount','paid_at']);
         $expenses=Expense::whereBetween('spent_at',[$from->toDateString(),$to->toDateString()])->get(['amount','spent_at']);
         $days=$from->diffInDays($to)+1;
@@ -402,3 +430,4 @@ class KostController extends Controller
         $lastStart=$start->copy()->addMonthsNoOverflow($count-1);$end=$start->copy()->addMonthsNoOverflow($count)->subDay();$label=$count===1?$start->translatedFormat('F Y'):$start->translatedFormat('F Y').' – '.$lastStart->translatedFormat('F Y');return[$label,$end];
     }
 }
+

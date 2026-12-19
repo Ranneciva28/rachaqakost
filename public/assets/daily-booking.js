@@ -8,6 +8,11 @@
   const error = document.getElementById('calendar-error');
   const submit = document.getElementById('booking-submit');
   const adminRate = document.getElementById('admin-nightly-rate');
+  const roomSelect = document.getElementById('admin-room');
+  const roomNote = document.getElementById('admin-room-note');
+  let roomRequest = 0;
+  let readyRange = '';
+  let availableRoomCount = 0;
   const dayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
   const firstMonth = calendar.dataset.firstMonth;
   const lastMonth = calendar.dataset.lastMonth;
@@ -49,7 +54,39 @@
       ? `${count} malam × Rp ${rate.toLocaleString('id-ID')} = Rp ${(count * rate).toLocaleString('id-ID')}`
       : count > 0 ? 'Isi tarif per malam yang valid untuk menghitung total.'
       : start ? 'Pilih tanggal keluar untuk menghitung total.' : 'Pilih tanggal di kalender untuk menghitung total.';
-    submit.disabled = count < 1 || !validRate;
+    submit.disabled = count < 1 || !validRate || (!!roomSelect && (readyRange !== start + ':' + end || availableRoomCount === 0));
+  };
+  const refreshRooms = async () => {
+    if (!roomSelect) return;
+    const request = ++roomRequest;
+    const range = start + ':' + end;
+    const preferred = roomSelect.value || roomSelect.dataset.old;
+    roomSelect.dataset.old = '';
+    readyRange = '';
+    availableRoomCount = 0;
+    roomSelect.disabled = true;
+    roomSelect.replaceChildren(new Option('Pilih tanggal menginap terlebih dahulu', ''));
+    refreshSummary();
+    if (!start || !end) { roomNote.textContent = 'Pilih rentang tanggal untuk melihat kamar tersedia.'; return; }
+    roomNote.textContent = 'Memeriksa ketersediaan kamar…';
+    try {
+      const params = new URLSearchParams({check_in: start, check_out: end});
+      const response = await fetch(roomSelect.dataset.url + '?' + params, {headers: {'Accept': 'application/json'}, cache: 'no-store'});
+      if (!response.ok) throw new Error('Gagal memeriksa kamar. Pilih ulang tanggal.');
+      const {rooms} = await response.json();
+      if (request !== roomRequest) return;
+      availableRoomCount = rooms.length;
+      readyRange = range;
+      roomSelect.replaceChildren(new Option(rooms.length ? 'Pilih otomatis dari kamar tersedia' : 'Tidak ada kamar tersedia', ''));
+      rooms.forEach(room => roomSelect.add(new Option('#' + room.number + ' · Lantai ' + room.floor, room.id)));
+      if (rooms.some(room => String(room.id) === preferred)) roomSelect.value = preferred;
+      roomSelect.disabled = rooms.length === 0;
+      roomNote.textContent = rooms.length ? rooms.length + ' kamar tersedia untuk seluruh rentang.' : 'Tidak ada satu kamar yang tersedia untuk seluruh rentang. Pilih tanggal lain.';
+    } catch (e) {
+      if (request !== roomRequest) return;
+      roomNote.textContent = e.message;
+    }
+    refreshSummary();
   };
   const paintSelection = () => {
     calendar.querySelectorAll('button[data-date]').forEach(day => {
@@ -104,7 +141,7 @@
       try { await validateRange(start, date); end = date; preview = ''; }
       catch (e) { showError(e.message); return; }
     }
-    refreshSummary(); paintSelection();
+    refreshSummary(); paintSelection(); refreshRooms();
   };
   calendar.addEventListener('click', event => {
     if (suppressClick) { suppressClick = false; return; }
@@ -134,7 +171,8 @@
   calendar.addEventListener('pointercancel', () => { pointerStart = null; preview = ''; paintSelection(); });
   document.getElementById('calendar-prev').addEventListener('click', () => { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); render(); });
   document.getElementById('calendar-next').addEventListener('click', () => { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); render(); });
-  document.getElementById('booking-form').addEventListener('submit', event => { if (!start || !end) { event.preventDefault(); showError('Pilih tanggal masuk dan keluar terlebih dahulu.'); } });
+  document.getElementById('booking-form').addEventListener('submit', event => { if (!start || !end || (roomSelect && (readyRange !== start + ':' + end || !availableRoomCount))) { event.preventDefault(); showError('Pilih tanggal masuk dan keluar terlebih dahulu.'); } });
   adminRate?.addEventListener('input', refreshSummary);
-  refreshSummary(); render();
+  refreshSummary(); render(); refreshRooms();
 })();
+
