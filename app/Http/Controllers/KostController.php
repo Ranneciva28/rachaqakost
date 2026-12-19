@@ -24,7 +24,7 @@ class KostController extends Controller
         // Daily bookings are the authoritative occupancy record for short stays.
         // Do not copy them into tenants or payments (which have recurring billing semantics).
         $today = today()->toDateString();
-        $currentBookings = DailyBooking::with('payment')->where('check_in', '<=', $today)->where('check_out', '>', $today)
+        $currentBookings = DailyBooking::with('payment')->whereDate('check_in', '<=', $today)->whereDate('check_out', '>', $today)
             ->where(fn ($q) => $q->where('status', 'CONFIRMED')
                 ->orWhere(fn ($q) => $q->whereIn('status', ['PENDING', 'REPORTED'])->where('hold_expires_at', '>', now())))
             ->get()->keyBy('room_id');
@@ -43,7 +43,7 @@ class KostController extends Controller
         }
         $tenants = Tenant::with(['room.category', 'tenantForm'])->where('active', true)->orderBy('next_due')->get();
         [$cashflow, $cashflowGranularity] = $this->cashflowSeries($cashflowFrom, $cashflowTo);
-        $incomeQuery = Payment::whereBetween('paid_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
+        $incomeQuery = Payment::whereDate('paid_at', '>=', $reportFrom->toDateString())->whereDate('paid_at', '<=', $reportTo->toDateString());
         $expenseQuery = Expense::whereBetween('spent_at', [$reportFrom->toDateString(), $reportTo->toDateString()]);
         $bookingIncomeQuery = DailyBookingPayment::whereDate('paid_at','>=',$reportFrom->toDateString())->whereDate('paid_at','<=',$reportTo->toDateString());
         $income = (float) (clone $incomeQuery)->sum('amount') + (float) (clone $bookingIncomeQuery)->sum('amount');
@@ -76,7 +76,7 @@ class KostController extends Controller
 
         $dailyGuests = $activeTab === 'tenants'
             ? DailyBooking::with(['category','room','payment'])->where('status', 'CONFIRMED')->whereHas('payment')
-                ->orderByRaw('CASE WHEN check_out > ? AND checked_out_at IS NULL THEN 0 ELSE 1 END', [$today])
+                ->orderByRaw('CASE WHEN DATE(check_out) > ? AND checked_out_at IS NULL THEN 0 ELSE 1 END', [$today])
                 ->orderByDesc('check_in')->paginate(25, ['*'], 'daily_guest_page')->withQueryString()
             : collect();
 
@@ -389,7 +389,7 @@ class KostController extends Controller
     private function roomHasUpcomingBooking(Room $room):bool
     {
         return DailyBooking::where('room_id',$room->id)
-            ->where('check_out','>',today()->toDateString())
+            ->whereDate('check_out','>',today()->toDateString())
             ->where(fn($q)=>$q->where('status','CONFIRMED')
                 ->orWhere(fn($q)=>$q->whereIn('status',['PENDING','REPORTED'])->where('hold_expires_at','>',now())))
             ->exists();
@@ -406,7 +406,7 @@ class KostController extends Controller
     private function cashflowRange(Request $request):array{$from=$request->string('cashflow_from')->value();$to=$request->string('cashflow_to')->value();$from=Carbon::hasFormat($from,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$from)->startOfDay():now()->subMonths(5)->startOfMonth();$to=Carbon::hasFormat($to,'Y-m-d')?Carbon::createFromFormat('Y-m-d',$to)->endOfDay():now()->endOfDay();if($from->gt($to))[$from,$to]=[$to->copy()->startOfDay(),$from->copy()->endOfDay()];$latest=$from->copy()->addYear()->subDay()->endOfDay();if($to->gt($latest))$to=$latest;return[$from,$to];}
     private function cashflowSeries(Carbon $from,Carbon $to):array
     {
-        $payments=Payment::whereBetween('paid_at',[$from->toDateString(),$to->toDateString()])->get(['amount','paid_at']);
+        $payments=Payment::whereDate('paid_at','>=',$from->toDateString())->whereDate('paid_at','<=',$to->toDateString())->get(['amount','paid_at']);
         $bookingPayments=DailyBookingPayment::whereDate('paid_at','>=',$from->toDateString())->whereDate('paid_at','<=',$to->toDateString())->get(['amount','paid_at']);
         $expenses=Expense::whereBetween('spent_at',[$from->toDateString(),$to->toDateString()])->get(['amount','spent_at']);
         $days=$from->diffInDays($to)+1;

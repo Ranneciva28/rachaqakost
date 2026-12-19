@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"><style>.daily-booking-entry{display:block;margin:18px 0;padding:14px 18px;border-radius:14px;text-align:center;background:#e2f1eb;border:1px solid #afd5c7;color:#164f42;font-weight:800;text-decoration:none}.daily-booking-entry:hover{background:#cce8dc}</style></head>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="RachaqaKost — pilihan kamar kost harian, mingguan, dan bulanan."><title>RachaqaKost — Hunian Nyaman</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/home.css') }}?v=20260907-thumbnail"><link rel="stylesheet" href="{{ asset('assets/home-waiting-list.css') }}?v=20260907-thumbnail-fit"><link rel="stylesheet" href="{{ asset('assets/promo-banner.css') }}?v=20261128"><link rel="stylesheet" href="{{ asset('assets/homepage-layout.css') }}?v=20261128-solid-sticky-v2"><style>.daily-booking-entry{display:block;margin:18px 0;padding:14px 18px;border-radius:14px;text-align:center;background:#e2f1eb;border:1px solid #afd5c7;color:#164f42;font-weight:800;text-decoration:none}.daily-booking-entry:hover{background:#cce8dc}.location .map-address{color:inherit;text-decoration:underline;text-underline-offset:3px}</style></head>
 <body>
 @php
     $waNumber=preg_replace('/\D+/','',$settings['site_admin_whatsapp']);if(str_starts_with($waNumber,'0'))$waNumber='62'.substr($waNumber,1);
+    $mapsUrl='https://www.google.com/maps/search/?api=1&query='.rawurlencode('Rachaqa Kost, '.$settings['site_address']);
     $wa=function($category='kamar')use($waNumber,$settings){$message=str_replace('{kategori}',$category,$settings['site_whatsapp_message']);return 'https://wa.me/'.$waNumber.'?text='.rawurlencode($message);};
 @endphp
 <header class="site-nav"><a class="site-brand" href="#top"><span>@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo RachaqaKost">@else K @endif</span><b>RachaqaKost</b></a><nav><a href="#pilihan-kamar">Pilihan kamar</a><a href="#tentang">Tentang</a><a href="#lokasi">Lokasi</a><a class="nav-wa" href="{{ $wa() }}" target="_blank" rel="noopener">Chat WhatsApp</a></nav></header>
@@ -51,7 +52,7 @@
     @empty<div class="empty-categories">Pilihan kamar sedang diperbarui. Hubungi Admin untuk informasi ketersediaan.</div>@endforelse
     </div>
 </section>
-<section class="location" id="lokasi"><div><span class="eyebrow">LOKASI</span><h2>Mudah ditanyakan, mudah ditemukan.</h2><p>{{ $settings['site_address'] }}</p></div><a href="{{ $wa() }}" target="_blank" rel="noopener">Hubungi Admin RachaqaKost</a></section>
+<section class="location" id="lokasi"><div><span class="eyebrow">LOKASI</span><h2>Mudah ditanyakan, mudah ditemukan.</h2><p><a class="map-address" href="{{ $mapsUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Buka alamat Rachaqa Kost di Google Maps">{{ $settings['site_address'] }} · Buka Google Maps ↗</a></p></div><a href="{{ $wa() }}" target="_blank" rel="noopener">Hubungi Admin RachaqaKost</a></section>
 </main><footer><a class="site-brand" href="#top"><span>@if($brandLogo)<img src="{{ route('media.public',$brandLogo) }}" alt="Logo RachaqaKost">@else K @endif</span><b>RachaqaKost</b></a><p>Hunian nyaman, pengelolaan terpercaya.</p></footer>
 </body></html>
 

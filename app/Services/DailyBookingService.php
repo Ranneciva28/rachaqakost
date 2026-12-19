@@ -16,7 +16,7 @@ class DailyBookingService
     {
         // Check-out is exclusive. Occupied monthly rooms and maintenance are excluded.
         $blocked = DailyBooking::query()->select('room_id')
-            ->where('check_in', '<', $until)->where('check_out', '>', $from)
+            ->whereDate('check_in', '<', $until)->whereDate('check_out', '>', $from)
             ->when($exceptBookingId !== null, fn ($q) => $q->where('id', '!=', $exceptBookingId))
             ->where(fn ($q) => $q->where('status', 'CONFIRMED')
                 ->orWhere(fn ($q) => $q->whereIn('status', ['PENDING', 'REPORTED'])->where('hold_expires_at', '>', now())));
@@ -32,7 +32,7 @@ class DailyBookingService
     public function monthlyAvailableRooms(RoomCategory $category)
     {
         $blocked = DailyBooking::query()->select('room_id')
-            ->where('check_out', '>', today()->toDateString())
+            ->whereDate('check_out', '>', today()->toDateString())
             ->where(fn ($q) => $q->where('status', 'CONFIRMED')
                 ->orWhere(fn ($q) => $q->whereIn('status', ['PENDING', 'REPORTED'])->where('hold_expires_at', '>', now())));
 

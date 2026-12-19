@@ -227,7 +227,7 @@ class DailyBookingTest extends TestCase
     public function test_monthly_action_routes_to_whatsapp_or_waiting_list_using_live_inventory(): void
     {
         $category = $this->setupInventory();
-        $this->get(route('home'))->assertOk()->assertSee('Reservasi Harian')->assertSee('Reservasi Bulanan');
+        $this->get(route('home'))->assertOk()->assertSee('Reservasi Harian')->assertSee('Reservasi Bulanan')->assertSee('Buka Google Maps')->assertSee('https://www.google.com/maps/search/', false);
         $this->assertStringContainsString('wa.me', $this->get(route('waiting-list.show', $category))->headers->get('Location'));
         $this->post(route('daily-bookings.store', $category), $this->payload())->assertRedirect();
         $this->get(route('waiting-list.show', $category))->assertOk()->assertSee('Kirim Minat Waiting List');
@@ -279,6 +279,7 @@ class DailyBookingTest extends TestCase
         $this->post(route('daily-bookings.admin-store'), $data)->assertSessionHasErrors('room_id');
         $this->travel(2)->days();
         $this->assertSame('KOSONG', $this->get(route('dashboard'))->assertOk()->viewData('rooms')->first()->operational_status);
+        $this->getJson(route('daily-bookings.admin-rooms', ['category'=>$category,'check_in'=>today()->toDateString(),'check_out'=>today()->addDay()->toDateString()]))->assertOk()->assertJsonCount(1, 'rooms');
     }
 
     public function test_advance_payment_activates_on_arrival_date_without_second_payment(): void
@@ -297,6 +298,27 @@ class DailyBookingTest extends TestCase
         $this->assertSame('TERISI', $this->get(route('dashboard'))->assertOk()->viewData('rooms')->first()->operational_status);
         $this->patch(route('daily-bookings.check-out', $booking))->assertRedirect();
         $this->assertDatabaseCount('daily_booking_payments', 1);
+    }
+
+    public function test_payment_history_splits_cycles_and_keeps_consolidated_income(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'split@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), array_merge($this->payload(0), [
+            'room_category_id' => $category->id, 'payment_status' => 'PAID',
+            'paid_at' => today()->toDateString(), 'method' => 'Cash',
+        ]))->assertRedirect();
+        $room = Room::create(['number'=>'2.01','room_category_id'=>$category->id,'floor'=>2,'status'=>'TERISI']);
+        $tenant = \App\Models\Tenant::create(['room_id'=>$room->id,'name'=>'Penghuni Uji','phone'=>'081234567890','move_in'=>today(),'next_due'=>today()->addMonth(),'billing_cycle'=>'MONTHLY','active'=>true]);
+        foreach (['MONTHLY'=>1000000,'WEEKLY'=>500000,'DAILY'=>100000] as $cycle=>$amount) {
+            \App\Models\Payment::create(['tenant_id'=>$tenant->id,'billing_cycle'=>$cycle,'amount'=>$amount,'paid_at'=>today(),'period'=>'Uji '.$cycle,'period_count'=>1,'method'=>'Cash','recorded_by'=>$owner->id,'is_historical'=>false,'coverage_start'=>today(),'coverage_end'=>today()]);
+        }
+        $response = $this->get(route('dashboard', ['tab'=>'payments']))->assertOk();
+        $this->assertSame(1, $response->viewData('payments')->total());
+        $this->assertSame(2, $response->viewData('shortPayments')->total());
+        $this->assertSame(1, $response->viewData('bookingPayments')->total());
+        $this->assertEquals(1900000, $response->viewData('income'));
+        $this->assertEquals(1900000, $this->get(route('finance'))->assertOk()->viewData('income'));
     }
 }
 
