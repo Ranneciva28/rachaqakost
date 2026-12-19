@@ -374,6 +374,125 @@ class DailyBookingTest extends TestCase
         $this->assertSame('PENDING', $booking->fresh()->status);
         $this->assertDatabaseCount('daily_booking_payments', 0);
     }
+
+    private function paidBookingForAmendment(RoomCategory $category, User $owner): DailyBooking
+    {
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), array_merge($this->payload(0), [
+            'room_category_id'=>$category->id, 'payment_status'=>'PAID',
+            'paid_at'=>today()->toDateString(), 'method'=>'Cash',
+        ]))->assertRedirect();
+        return DailyBooking::firstOrFail();
+    }
+
+    public function test_paid_booking_edit_from_all_menus_updates_the_same_payment_and_finance(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name'=>'Owner','email'=>'edit@example.test','password'=>'secret123','role'=>'OWNER']);
+        $booking = $this->paidBookingForAmendment($category, $owner);
+        $paymentId = $booking->payment->id;
+        $target = Room::create(['number'=>'2.01','room_category_id'=>$category->id,'floor'=>2,'status'=>'KOSONG']);
+        foreach (['reservations','tenants','payments'] as $source) {
+            $page = $source === 'reservations' ? route('daily-bookings.admin') : route('dashboard', ['tab'=>$source]);
+            $edit = route('daily-bookings.admin-edit', ['booking'=>$booking,'source'=>$source]);
+            $this->get($page)->assertOk()->assertSee($edit)->assertSee($edit.'#hapus-reservasi');
+            $this->get($edit)->assertOk()->assertSee('Edit reservasi harian')->assertSee('Nominal dana yang diterima');
+        }
+        $this->getJson(route('daily-bookings.admin-edit-rooms', ['booking'=>$booking,'check_in'=>today()->toDateString(),'check_out'=>today()->addDays(2)->toDateString()]))
+            ->assertOk()->assertJsonFragment(['id'=>$booking->room_id])->assertJsonFragment(['id'=>$target->id]);
+        $data = array_merge($this->payload(0), [
+            'guest_name'=>'Tamu Koreksi','room_id'=>$target->id,'nightly_rate'=>180000,
+            'paid_amount'=>360000,'paid_at'=>today()->toDateString(),'method'=>'QRIS','source'=>'payments',
+        ]);
+        $this->patch(route('daily-bookings.admin-update',$booking), $data)->assertSessionHasErrors('paid_amount');
+        $this->assertDatabaseHas('daily_booking_payments',['id'=>$paymentId,'amount'=>300000]);
+        $data['confirm_payment_adjustment']=1;
+        $this->patch(route('daily-bookings.admin-update',$booking), $data)
+            ->assertRedirect(route('dashboard',['tab'=>'payments']));
+        $this->assertDatabaseCount('daily_booking_payments',1);
+        $this->assertDatabaseHas('daily_booking_payments',['id'=>$paymentId,'amount'=>360000,'method'=>'QRIS','recorded_by'=>$owner->id]);
+        $this->assertDatabaseHas('daily_bookings',['id'=>$booking->id,'room_id'=>$target->id,'guest_name'=>'Tamu Koreksi','total_amount'=>360000]);
+        $this->assertEquals(150000,(float)$category->fresh()->daily_price);
+        $this->assertEquals(360000,$this->get(route('finance'))->assertOk()->viewData('income'));
+        $dashboard = $this->get(route('dashboard'))->assertOk();
+        $this->assertSame('KOSONG',$dashboard->viewData('rooms')->firstWhere('id',$booking->room_id)->operational_status);
+        $this->assertSame('TERISI',$dashboard->viewData('rooms')->firstWhere('id',$target->id)->operational_status);
+        $this->get(route('daily-bookings.admin'))->assertSee('Tamu Koreksi');
+        $this->get(route('dashboard',['tab'=>'tenants']))->assertSee('Tamu Koreksi');
+        $this->get(route('dashboard',['tab'=>'payments']))->assertSee('Tamu Koreksi');
+        $audit = \App\Models\DailyBookingAmendment::firstOrFail();
+        $this->assertSame('UPDATE',$audit->action);
+        $this->assertEquals(300000,$audit->before['payment']['amount']);
+        $this->assertEquals(360000,$audit->after['payment']['amount']);
+        $this->assertArrayNotHasKey('access_token',$audit->before['booking']);
+    }
+
+    public function test_paid_booking_cannot_be_edited_to_an_unavailable_room(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name'=>'Owner','email'=>'overlap@example.test','password'=>'secret123','role'=>'OWNER']);
+        $booking = $this->paidBookingForAmendment($category, $owner);
+        $occupied = Room::create(['number'=>'2.01','room_category_id'=>$category->id,'floor'=>2,'status'=>'TERISI']);
+        $data = array_merge($this->payload(0), [
+            'room_id'=>$occupied->id,'nightly_rate'=>150000,'paid_amount'=>300000,
+            'paid_at'=>today()->toDateString(),'method'=>'Cash',
+        ]);
+        $this->getJson(route('daily-bookings.admin-edit-rooms',['booking'=>$booking,'check_in'=>$data['check_in'],'check_out'=>$data['check_out']]))
+            ->assertOk()->assertJsonCount(1,'rooms')->assertJsonMissing(['id'=>$occupied->id]);
+        $this->patch(route('daily-bookings.admin-update',$booking), $data)->assertSessionHasErrors('room_id');
+        $this->assertDatabaseHas('daily_bookings',['id'=>$booking->id,'room_id'=>$booking->room_id]);
+        $available = Room::create(['number'=>'2.02','room_category_id'=>$category->id,'floor'=>2,'status'=>'KOSONG']);
+        $this->post(route('daily-bookings.admin-store'), array_merge($this->payload(0), [
+            'room_category_id'=>$category->id,'room_id'=>$available->id,'payment_status'=>'UNPAID',
+        ]))->assertRedirect();
+        $data['room_id']=$available->id;
+        $this->patch(route('daily-bookings.admin-update',$booking), $data)->assertSessionHasErrors('room_id');
+        $this->assertDatabaseCount('daily_booking_amendments',0);
+        $this->assertDatabaseCount('daily_booking_payments',1);
+    }
+
+    public function test_delete_removes_reservation_payment_and_occupancy_from_all_menus_with_audit(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name'=>'Owner','email'=>'delete@example.test','password'=>'secret123','role'=>'OWNER']);
+        $booking = $this->paidBookingForAmendment($category,$owner);
+        $admin = User::create(['name'=>'Admin','email'=>'nonowner@example.test','password'=>'secret123','role'=>'PENJAGA']);
+        $this->actingAs($admin)->get(route('daily-bookings.admin-edit',$booking))->assertForbidden();
+        $this->patch(route('daily-bookings.admin-update',$booking),[])->assertForbidden();
+        $this->delete(route('daily-bookings.admin-destroy',$booking),['confirm_delete'=>1])->assertForbidden();
+        $this->actingAs($owner)->delete(route('daily-bookings.admin-destroy',$booking))->assertSessionHasErrors('confirm_delete');
+        $this->assertDatabaseCount('daily_bookings',1);
+        $this->delete(route('daily-bookings.admin-destroy',$booking),['confirm_delete'=>1,'source'=>'payments'])
+            ->assertRedirect(route('dashboard',['tab'=>'payments']));
+        $this->assertDatabaseCount('daily_bookings',0);
+        $this->assertDatabaseCount('daily_booking_payments',0);
+        $this->assertEquals(0,$this->get(route('finance'))->assertOk()->viewData('income'));
+        $this->assertSame('KOSONG',$this->get(route('dashboard'))->assertOk()->viewData('rooms')->first()->operational_status);
+        $this->get(route('dashboard',['tab'=>'tenants']))->assertViewHas('dailyGuests',fn ($items)=>$items->total()===0);
+        $this->get(route('dashboard',['tab'=>'payments']))->assertViewHas('bookingPayments',fn ($items)=>$items->total()===0);
+        $this->get(route('daily-bookings.admin'))->assertDontSee($booking->reference);
+        $this->get(route('daily-bookings.status',$booking->access_token))->assertNotFound();
+        $audit=\App\Models\DailyBookingAmendment::firstOrFail();
+        $this->assertSame('DELETE_BOOKING',$audit->action);
+        $this->assertEquals(300000,$audit->before['payment']['amount']);
+        $this->assertNull($audit->after);
+        $this->assertEquals($owner->id,$audit->performed_by);
+        $this->post(route('daily-bookings.store',$category),$this->payload(0))->assertRedirect();
+        $this->assertDatabaseCount('daily_bookings',1);
+    }
+
+    public function test_editing_expired_unpaid_booking_does_not_renew_its_hold_or_create_payment(): void
+    {
+        $category=$this->setupInventory();
+        $owner=User::create(['name'=>'Owner','email'=>'expirededit@example.test','password'=>'secret123','role'=>'OWNER']);
+        $this->post(route('daily-bookings.store',$category),$this->payload())->assertRedirect();
+        $booking=DailyBooking::firstOrFail();
+        $this->travel(21)->minutes();
+        $this->actingAs($owner)->patch(route('daily-bookings.admin-update',$booking),array_merge($this->payload(),[
+            'room_id'=>$booking->room_id,'nightly_rate'=>175000,'guest_name'=>'Koreksi belum lunas',
+        ]))->assertRedirect(route('daily-bookings.admin'));
+        $this->assertEquals($booking->hold_expires_at,$booking->fresh()->hold_expires_at);
+        $this->assertTrue($booking->fresh()->hold_expires_at->isPast());
+        $this->assertDatabaseCount('daily_booking_payments',0);
+        $this->assertEquals(350000,(float)$booking->fresh()->total_amount);
+    }
 }
-
-

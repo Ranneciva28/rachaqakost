@@ -134,6 +134,79 @@ class DailyBookingController extends Controller
             ->with('success', $booking->status === 'CONFIRMED' ? 'Walk-in dibuat; pembayaran tercatat sekali di laporan keuangan.' : 'Reservasi dibuat; slot ditahan 20 menit sampai pembayaran diverifikasi.');
     }
 
+    public function adminEdit(Request $request, DailyBooking $booking, DailyBookingService $service)
+    {
+        $booking->load(['payment', 'room.category', 'category']);
+        $this->authorizeAmendment($request, $booking);
+        $source = $this->editSource($request->query('source'));
+        $rooms = $service->editableRooms($booking, $booking->check_in->toDateString(), $booking->check_out->toDateString());
+        $returnUrl = $this->amendmentReturnUrl($source);
+        return view('daily-bookings.edit', compact('booking', 'rooms', 'source', 'returnUrl'));
+    }
+
+    public function adminEditRooms(Request $request, DailyBooking $booking, DailyBookingService $service)
+    {
+        $booking->load('payment');
+        $this->authorizeAmendment($request, $booking);
+        $data = $request->validate([
+            'check_in' => ['required', 'date_format:Y-m-d', 'before_or_equal:' . today()->addMonths(6)->toDateString()],
+            'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in', 'before_or_equal:' . today()->addMonths(7)->toDateString()],
+        ]);
+        abort_if(CarbonImmutable::parse($data['check_in'])->diffInDays(CarbonImmutable::parse($data['check_out'])) > 30, 422);
+        return response()->json(['rooms' => $service->editableRooms($booking, $data['check_in'], $data['check_out'])->map(
+            fn ($room) => ['id' => $room->id, 'number' => $room->number, 'floor' => $room->floor, 'category' => $room->category->name]
+        )->values()])->header('Cache-Control', 'no-store');
+    }
+
+    public function adminUpdate(Request $request, DailyBooking $booking, DailyBookingService $service)
+    {
+        $booking->load('payment');
+        $this->authorizeAmendment($request, $booking);
+        $data = $request->validate([
+            'guest_name' => ['required', 'string', 'max:120'],
+            'guest_phone' => ['required', 'string', 'regex:/^\+?[0-9 ]{9,20}$/'],
+            'room_id' => ['required', 'integer', 'exists:rooms,id'],
+            'check_in' => ['required', 'date_format:Y-m-d', 'before_or_equal:' . today()->addMonths(6)->toDateString()],
+            'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in', 'before_or_equal:' . today()->addMonths(7)->toDateString()],
+            'nightly_rate' => ['required', 'integer', 'min:1', 'max:1000000000'],
+            'paid_amount' => ['nullable', 'integer', 'min:1', 'max:30000000000'],
+            'paid_at' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'method' => ['nullable', Rule::in(['Transfer', 'Cash', 'QRIS'])],
+            'confirm_payment_adjustment' => ['nullable', 'boolean'],
+            'source' => ['nullable', Rule::in(['reservations', 'tenants', 'payments'])],
+        ]);
+        $service->updateBooking($booking, $data, $request->user());
+        return redirect()->to($this->amendmentReturnUrl($this->editSource($data['source'] ?? null)))
+            ->with('success', 'Reservasi diperbarui. Penghuni, ketersediaan kamar, dan pembukuan ikut tersinkron.');
+    }
+
+    public function adminDestroy(Request $request, DailyBooking $booking, DailyBookingService $service)
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate([
+            'confirm_delete' => ['required', 'accepted'],
+            'source' => ['nullable', Rule::in(['reservations', 'tenants', 'payments'])],
+        ]);
+        $service->deleteBooking($booking, $request->user());
+        return redirect()->to($this->amendmentReturnUrl($this->editSource($data['source'] ?? null)))
+            ->with('success', 'Reservasi dan pembayaran terkait dihapus dari seluruh menu dan pembukuan. Riwayat koreksi tersimpan.');
+    }
+
+    private function authorizeAmendment(Request $request, DailyBooking $booking): void
+    {
+        abort_if(($booking->status === 'CONFIRMED' || $booking->payment) && !$request->user()->isOwner(), 403);
+    }
+
+    private function editSource(mixed $source): string
+    {
+        return in_array($source, ['tenants', 'payments'], true) ? $source : 'reservations';
+    }
+
+    private function amendmentReturnUrl(string $source): string
+    {
+        return $source === 'reservations' ? route('daily-bookings.admin') : route('dashboard', ['tab' => $source]);
+    }
+
     public function checkIn(DailyBooking $booking)
     {
         DB::transaction(function () use ($booking) {
@@ -221,4 +294,5 @@ class DailyBookingController extends Controller
         return str_starts_with($number, '0') ? '62' . substr($number, 1) : $number;
     }
 }
+
 
