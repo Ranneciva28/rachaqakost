@@ -53,7 +53,7 @@
 </header>
 <nav class="mobile-bottom-nav" aria-label="Navigasi cepat">
     @foreach($mobileQuick as [$key,$icon,$label,$url])
-        <a href="{{ $url }}" @class(['mobile-quick-link','active'=>$mobileActive===$key]) @if($mobileActive===$key) aria-current="page" @endif>@include('partials.mobile-nav-icon',['icon'=>$icon])<span>{{ $label }}</span></a>
+        <a href="{{ $url }}" aria-label="{{ $label }}" @class(['mobile-quick-link','active'=>$mobileActive===$key]) @if($mobileActive===$key) aria-current="page" @endif>@include('partials.mobile-nav-icon',['icon'=>$icon])<span>{{ $key==='payments'?'Bayar':$label }}</span></a>
     @endforeach
     <button type="button" @class(['mobile-quick-link','active'=>!in_array($mobileActive,array_column($mobileQuick,0),true)]) data-mobile-nav-open aria-controls="mobileAdminNavigation" aria-expanded="false">@include('partials.mobile-nav-icon',['icon'=>'menu'])<span>Menu</span></button>
 </nav>
