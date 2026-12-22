@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="{{ asset('assets/rachaqakost-fixes.css') }}?v=20260905-finance-detail">
     <link rel="stylesheet" href="{{ asset('assets/finance-payment-detail.css') }}?v=20260905">
     <link rel="stylesheet" href="{{ asset('assets/dashboard-waiting-list.css') }}?v=20260907">
-    <link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20260907">
-</head>
+    
+<link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261222"></head>
 <body>
 @php
 $activeTab='finance';
@@ -155,6 +155,6 @@ $comparisonText=function($value,$inverse=false){
     </main>
 
 </div>
-<script src="{{ asset('assets/rachaqakost.js') }}?v=20260907-mobile-nav"></script>
+<script src="{{ asset('assets/rachaqakost.js') }}?v=20261222"></script>
 </body>
 </html>

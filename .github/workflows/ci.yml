@@ -29,7 +29,12 @@ jobs:
           php artisan route:cache
           php artisan view:cache
       - name: Run feature tests
-        run: php artisan test
+        run: RK_MOBILE_BROWSER_FIXTURES=1 php artisan test
+      - name: Test responsive admin and public pages in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rk-browser" --no-save playwright@1.51.1
+          "$RUNNER_TEMP/rk-browser/node_modules/.bin/playwright" install chromium
+          NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/mobile-panel.cjs
       - name: Build production container
         run: docker build --tag rachaqakost-ci .
       - name: Smoke-test static web server (without database)
