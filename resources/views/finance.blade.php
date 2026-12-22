@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>RachaqaKost — Laporan Keuangan</title>
     @include('partials.branding-head')
@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="{{ asset('assets/rachaqakost-fixes.css') }}?v=20260905-finance-detail">
     <link rel="stylesheet" href="{{ asset('assets/finance-payment-detail.css') }}?v=20260905">
     <link rel="stylesheet" href="{{ asset('assets/dashboard-waiting-list.css') }}?v=20260907">
-    <link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20260907">
-</head>
+    
+<link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261222"></head>
 <body>
 @php
 $activeTab='finance';
@@ -155,6 +155,6 @@ $comparisonText=function($value,$inverse=false){
     </main>
 
 </div>
-<script src="{{ asset('assets/rachaqakost.js') }}?v=20260907-mobile-nav"></script>
+<script src="{{ asset('assets/rachaqakost.js') }}?v=20261222"></script>
 </body>
 </html>

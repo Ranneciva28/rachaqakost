@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Edit Reservasi Harian — Rachaqa Kost</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/daily-booking.css') }}?v=2">
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Edit Reservasi Harian — Rachaqa Kost</title>@include('partials.branding-head')<link rel="stylesheet" href="{{ asset('assets/daily-booking.css') }}?v=2">
 <style>
 .amend-shell{max-width:740px}.amend-shell .card{margin-bottom:20px}.amend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.amend-shell label{display:block}.amend-shell input:not([type=checkbox]),.amend-shell select{width:100%;box-sizing:border-box}.amend-shell .confirm-line{display:flex;gap:10px;align-items:flex-start;margin:14px 0}.confirm-line input{width:auto;flex:none;margin-top:4px}.amend-shell .danger-card{border:1px solid #d9a4a4;scroll-margin-top:20px}.amend-shell .delete-button{background:#a62626;color:#fff;border:0;padding:12px 16px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}.amend-shell .fineprint{margin:8px 0}.amend-shell .primary{margin-top:10px}
-</style></head><body>
+</style><link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261222"></head><body class="mobile-booking-admin">@include('partials.mobile-admin-navigation', ['activeTab'=>'daily-bookings', 'mobileTitle'=>'Edit reservasi'])
 <main class="booking-shell amend-shell">
 <a class="back" href="{{ $returnUrl }}">← Kembali</a>
 <header><h1>Edit reservasi harian</h1><p>{{ $booking->reference }} · {{ $booking->operationalStayState() }}</p></header>

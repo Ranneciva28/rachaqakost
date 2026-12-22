@@ -2,15 +2,15 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>RachaqaKost — Simulasi Bisnis</title>
     @include('partials.branding-head')
     <link rel="stylesheet" href="{{ asset('assets/rachaqakost.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/rachaqakost-fixes.css') }}?v=20261028">
-    <link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20260907">
+    
     <link rel="stylesheet" href="{{ asset('assets/business-simulation.css') }}?v=20261101-actual-period">
-</head>
+<link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261222"></head>
 <body>
 @php
 $activeTab='business-simulation';
@@ -91,7 +91,7 @@ $duration=fn($value)=>$value===null?'—':number_format((float)$value,1,',','.')
 <script type="application/json" id="simulationFacts">{!! json_encode($facts, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>
 <script type="application/json" id="simulationActual">{!! json_encode($actual, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>
 <script type="application/json" id="simulationCosts">{!! $simulation->costs->map->only(['type','applies_to','amount'])->values()->toJson(JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>
-<script src="{{ asset('assets/rachaqakost.js') }}?v=20261028-payment-submit-guard"></script>
+<script src="{{ asset('assets/rachaqakost.js') }}?v=20261222"></script>
 <script src="{{ asset('assets/business-simulation.js') }}?v=20261101-actual-period"></script>
 </body>
 </html>

@@ -9,3 +9,5 @@
     .brandmark img,.site-brand img{display:block;width:100%;height:100%;object-fit:contain}
 </style>
 @endif
+
+<link rel="stylesheet" href="{{ asset('assets/mobile-public.css') }}?v=20261222">

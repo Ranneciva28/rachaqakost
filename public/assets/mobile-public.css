@@ -1,0 +1,57 @@
+/* Public and standalone authenticated pages: legible controls and no forced
+   horizontal scrolling at narrow widths. Loaded with the shared branding. */
+@media(max-width:820px){
+    body .booking-shell{width:calc(100% - 24px);max-width:740px;margin:22px auto 40px}
+    body .booking-shell .card{min-width:0;max-width:100%;padding:18px;border-radius:17px}
+    body .booking-shell h1{font-size:clamp(27px,7vw,36px);line-height:1.15;overflow-wrap:anywhere}
+    body .booking-shell header p{font-size:14px;line-height:1.5}
+    body .booking-shell .booking-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+    body .booking-shell .calendar{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+    body .booking-shell .calendar .day{padding:5px 1px;min-height:47px;font-size:14px;min-width:0}
+    body .booking-shell .calendar .day small{font-size:10px;line-height:1.1;overflow-wrap:anywhere}
+    body .booking-shell .calendar-toolbar button{min-width:44px;min-height:44px}
+    body .booking-shell .stay-dates>div{padding:12px}
+    body .booking-shell .stay-dates strong{font-size:14px;overflow-wrap:anywhere}
+    body .booking-shell input:not([type=checkbox]):not([type=radio]):not([type=hidden]),body .booking-shell select,body .booking-shell textarea{font-size:16px;min-height:46px;min-width:0;max-width:100%}
+    body .booking-shell label{font-size:14px;min-width:0}
+    body .booking-shell .primary,body .booking-shell .secondary,body .booking-shell .delete-button,body .booking-shell .back{min-height:44px;max-width:100%;white-space:normal;line-height:1.35;font-size:14px;overflow-wrap:anywhere}
+    body .booking-shell .back{display:inline-flex;align-items:center;margin-bottom:12px}
+    body .booking-shell .filters{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+    body .booking-shell .filters>*{min-width:0}
+    body .booking-shell .filters .primary,body .booking-shell .filters .secondary{width:100%}
+    body .booking-shell .filters>a{min-height:44px;display:grid;place-items:center}
+    body .booking-shell .admin-actions{gap:8px;align-items:stretch}
+    body .booking-shell .admin-actions>a,body .booking-shell .admin-actions>form{flex:1 1 100px;min-width:0;text-align:center}
+    body .booking-shell .admin-actions>form>button{width:100%}
+    body .booking-shell .payment-update{min-width:0;padding:12px;flex:1 1 100%}
+    body .booking-shell .payment-update summary{min-height:44px;line-height:1.5;padding:9px 0}
+    body .booking-shell .booking-row{gap:8px;overflow-wrap:anywhere}
+    body .booking-shell .amend-grid{grid-template-columns:minmax(0,1fr)}
+    body .booking-shell .confirm-line input{width:20px;height:20px;flex:none}
+    body .booking-shell .confirm-line span{min-width:0;overflow-wrap:anywhere}
+    body .booking-shell .danger-card .delete-button{width:100%}
+    body .loginbox .field input,body .public-form-shell .public-field input:not([type=checkbox]):not([type=radio]),body .public-form-shell .public-field select,body .public-form-shell .public-field textarea,body .waiting-shell .waiting-field input,body .waiting-shell .waiting-field select,body .waiting-shell .waiting-field textarea{font-size:16px;min-height:46px;max-width:100%;min-width:0}
+    body .public-form-shell .public-field>span,body .waiting-shell .waiting-field>span{font-size:14px;line-height:1.4}
+    body .public-form-shell .public-field>small{font-size:12px;line-height:1.4}
+    body .public-form-shell .public-submit button,body .waiting-shell button,body .loginbox .btn{min-height:48px;font-size:15px;white-space:normal}
+    body .site-nav .nav-wa{min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+    body .hero{min-height:0;padding-bottom:30px}
+    body .hero .hero-copy{padding-top:clamp(52px,14vw,110px);padding-bottom:25px}
+    body .hero h1{font-size:clamp(32px,9vw,48px);line-height:1.06;overflow-wrap:anywhere}
+    body .hero p{font-size:15px;line-height:1.6}
+    body .hero-actions a,body .room-actions a,body .location-actions a,body .daily-booking-entry{min-height:48px;display:flex;align-items:center;justify-content:center;white-space:normal;overflow-wrap:anywhere;font-size:14px}
+    body .room-card .room-copy{min-width:0}
+    body .room-card .room-gallery{height:clamp(215px,65vw,320px)}
+    body .room-card .availability{min-width:0}
+    body .detail-nav .back-home,body .detail-summary .detail-primary,body .detail-summary .detail-secondary,body .detail-bottom a{min-height:44px;display:flex;align-items:center;justify-content:center;font-size:13px;white-space:normal;text-align:center}
+    body .detail-heading h1{font-size:clamp(32px,9vw,46px);overflow-wrap:anywhere}
+    body .detail-gallery .lightbox-nav,body .photo-lightbox .lightbox-nav,body .photo-lightbox .lightbox-close{min-width:44px;min-height:44px}
+}
+@media(max-width:390px){
+    body .booking-shell .calendar-card{padding:12px}
+    body .booking-shell .calendar{gap:3px}
+    body .booking-shell .calendar .day{min-height:45px;font-size:13px}
+    body .booking-shell .calendar .day small{font-size:9px}
+    body .site-nav .site-brand b{max-width:105px;font-size:14px}
+    body .site-nav .nav-wa{padding:8px 10px;font-size:11px}
+}
