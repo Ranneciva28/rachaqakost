@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{{ asset('assets/finance-payment-detail.css') }}?v=20260905">
     <link rel="stylesheet" href="{{ asset('assets/dashboard-waiting-list.css') }}?v=20260907">
     
-<link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261222"></head>
+<link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261223-menu"></head>
 <body>
 @php
 $activeTab='finance';

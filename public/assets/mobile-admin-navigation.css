@@ -27,13 +27,34 @@
     .mobile-bottom-nav .mobile-quick-link span{max-width:100%;white-space:nowrap}
     .mobile-bottom-nav .mobile-quick-link.active{background:#e4f0e9;color:#174e43;font-weight:800}
     .mobile-nav-bar :focus-visible,.mobile-bottom-nav :focus-visible,.mobile-nav-drawer :focus-visible{outline:3px solid #b17c36;outline-offset:2px}
-    .mobile-nav-drawer[open]{display:flex;flex-direction:column;position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:640px;max-height:88vh;max-height:min(88dvh,780px);padding:0;border:0;border-radius:24px 24px 0 0;background:#faf9f5;box-shadow:0 -12px 50px #0c251f35;overflow:hidden}
+    /* A definite viewport height is essential here: Safari may collapse a
+       flex dialog sized only by max-height, leaving its menu almost hidden. */
+    .mobile-nav-drawer[open]{
+        display:grid;
+        grid-template-rows:auto minmax(0,1fr) auto;
+        position:fixed;
+        inset:0 0 auto;
+        margin:0 auto;
+        box-sizing:border-box;
+        width:100%;
+        max-width:640px;
+        height:100vh;
+        height:100dvh;
+        min-height:0;
+        max-height:none;
+        padding:0;
+        border:0;
+        border-radius:0;
+        background:#faf9f5;
+        box-shadow:0 0 50px #0c251f35;
+        overflow:hidden;
+    }
     .mobile-nav-drawer::backdrop{background:#0c251f99;backdrop-filter:blur(2px)}
-    .mobile-nav-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 18px 15px;border-bottom:1px solid #dfe7df}
+    .mobile-nav-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:0;padding:calc(16px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) 14px max(18px,env(safe-area-inset-left,0px));border-bottom:1px solid #dfe7df}
     .mobile-nav-head>div{min-width:0}
     .mobile-nav-head h2{font-size:20px;letter-spacing:-.02em;margin:0 0 4px;color:#173d37}
     .mobile-nav-head p{font-size:12px;color:#647970;margin:0;overflow-wrap:anywhere}
-    .mobile-nav-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 18px 20px;scrollbar-width:thin}
+    .mobile-nav-content{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:14px max(18px,env(safe-area-inset-right,0px)) 20px max(18px,env(safe-area-inset-left,0px));scrollbar-width:thin}
     .mobile-nav-section+.mobile-nav-section{margin-top:18px}
     .mobile-nav-section h3{font-size:13px;font-weight:800;color:#536d63;margin:0 0 8px}
     .mobile-nav-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
@@ -42,7 +63,7 @@
     .mobile-menu-tile .mobile-nav-icon{width:20px;height:20px;color:#52756a}
     .mobile-nav-grid .mobile-menu-tile.active{background:#173d37;border-color:#173d37;color:#fff}
     .mobile-menu-tile.active .mobile-nav-icon{color:#f4c484}
-    .mobile-nav-foot{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #dfe7df;background:#faf9f5}
+    .mobile-nav-foot{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0;padding:12px max(18px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));border-top:1px solid #dfe7df;background:#faf9f5}
     .mobile-nav-foot form{margin:0;min-width:0}
     .mobile-nav-foot a,.mobile-nav-foot button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;width:100%;padding:8px;border:1px solid #d6e1d9;border-radius:11px;background:#fff;color:#173d37;font-size:13px;font-weight:700}
     .mobile-nav-foot button{color:#9a3333}
@@ -145,5 +166,10 @@
     .mobile-bottom-nav .mobile-quick-link{font-size:10px}
     .mobile-nav-content{padding-inline:12px}
     .mobile-nav-grid .mobile-menu-tile{padding:9px;font-size:12px;gap:6px}
+}
+@media (max-width:820px) and (max-height:460px){
+    .mobile-nav-head{padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:8px}
+    .mobile-nav-foot{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+    .mobile-nav-content{padding-top:8px;padding-bottom:12px}
 }
 @media print{.mobile-nav-bar,.mobile-bottom-nav,.mobile-nav-drawer{display:none!important}}
