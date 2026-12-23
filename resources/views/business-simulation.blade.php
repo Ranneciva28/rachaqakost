@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="{{ asset('assets/rachaqakost-fixes.css') }}?v=20261028">
     
     <link rel="stylesheet" href="{{ asset('assets/business-simulation.css') }}?v=20261101-actual-period">
-<link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261222"></head>
+<link rel="stylesheet" href="{{ asset('assets/mobile-admin-navigation.css') }}?v=20261223-menu"></head>
 <body>
 @php
 $activeTab='business-simulation';
