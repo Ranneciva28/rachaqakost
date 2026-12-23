@@ -30,10 +30,10 @@ jobs:
           php artisan view:cache
       - name: Run feature tests
         run: RK_MOBILE_BROWSER_FIXTURES=1 php artisan test
-      - name: Test responsive admin and public pages in Chromium
+      - name: Test responsive admin and public pages in Chromium and WebKit
         run: |
           npm install --prefix "$RUNNER_TEMP/rk-browser" --no-save playwright@1.51.1
-          "$RUNNER_TEMP/rk-browser/node_modules/.bin/playwright" install chromium
+          "$RUNNER_TEMP/rk-browser/node_modules/.bin/playwright" install --with-deps chromium webkit
           NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/mobile-panel.cjs
           rm -rf storage/framework/testing/mobile-fixtures
       - name: Build production container
