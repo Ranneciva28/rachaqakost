@@ -10,6 +10,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Services\LedgerTableService;
 use App\Services\DailyBookingService;
+use App\Services\HomepageAnnouncement;
 
 class KostController extends Controller
 {
@@ -80,7 +81,11 @@ class KostController extends Controller
                 ->orderByDesc('check_in')->paginate(25, ['*'], 'daily_guest_page')->withQueryString()
             : collect();
 
+        $announcement = $activeTab === 'website' ? HomepageAnnouncement::current() : null;
+        $announcementImage = $announcement ? HomepageAnnouncement::media($announcement) : null;
+
         return view('dashboard', [
+            'announcement'=>$announcement, 'announcementImage'=>$announcementImage,
             'activeTab'=>$activeTab, 'rooms'=>$rooms, 'categories'=>$categories, 'monthlyAvailableIds'=>$monthlyAvailableIds, 'dailyGuests'=>$dailyGuests,
             'tenants'=>$tenants, 'tenantHistory'=>Tenant::with(['room.category','tenantForm'])->where('active',false)->latest('move_out')->limit(40)->get(),
             'tenantFormDrafts'=>TenantDataForm::with('tenant.room')->where('status','PENDING_APPROVAL')->latest('submitted_at')->get(),
@@ -431,5 +436,3 @@ class KostController extends Controller
         $lastStart=$start->copy()->addMonthsNoOverflow($count-1);$end=$start->copy()->addMonthsNoOverflow($count)->subDay();$label=$count===1?$start->translatedFormat('F Y'):$start->translatedFormat('F Y').' – '.$lastStart->translatedFormat('F Y');return[$label,$end];
     }
 }
-
-
