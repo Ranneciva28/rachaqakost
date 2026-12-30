@@ -36,6 +36,7 @@ jobs:
           "$RUNNER_TEMP/rk-browser/node_modules/.bin/playwright" install --with-deps chromium webkit
           NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/mobile-panel.cjs
           NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/announcement.cjs
+          NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/homepage.cjs
           rm -rf storage/framework/testing/mobile-fixtures
       - name: Build production container
         run: docker build --tag rachaqakost-ci .

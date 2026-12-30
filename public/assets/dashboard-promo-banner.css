@@ -15,8 +15,11 @@
 
 .website-promo-preview img {
     display: block;
-    width: 100%;
-    aspect-ratio: var(--promo-admin-ratio);
+    width: auto;
+    height: auto;
+    max-width: min(100%, var(--promo-admin-width));
+    max-height: min(380px, var(--promo-admin-height));
+    align-self: center;
     object-fit: contain;
     border: 1px solid var(--line);
     border-radius: 15px;
