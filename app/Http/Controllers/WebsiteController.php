@@ -4,6 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\{AppSetting, MediaFile, RoomCategory};
 use App\Services\BrandImageService;
+use App\Services\HomepageAnnouncement;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +82,92 @@ class WebsiteController extends Controller
         });
 
         return back()->with('success','Gambar banner promosi berhasil diperbarui.');
+    }
+
+    public function updateAnnouncement(Request $request)
+    {
+        $this->owner($request);
+        $data = $request->validate([
+            'announcement_type' => ['required', 'in:text,image'],
+            'announcement_title' => ['nullable', 'string', 'max:120'],
+            'announcement_message' => ['required_if:announcement_type,text', 'nullable', 'string', 'max:2000'],
+            'announcement_image' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:5120', 'dimensions:max_width=4096,max_height=4096'],
+            'announcement_duration' => ['required', 'in:until,unlimited'],
+            'announcement_end' => ['required_if:announcement_duration,until', 'nullable', 'date_format:Y-m-d\TH:i'],
+            'announcement_cta_label' => ['required_with:announcement_cta_url', 'nullable', 'string', 'max:60'],
+            'announcement_cta_url' => ['required_with:announcement_cta_label', 'nullable', 'url:http,https', 'max:2000'],
+        ], [
+            'announcement_message.required_if' => 'Isi teks pengumuman.',
+            'announcement_end.required_if' => 'Pilih tanggal dan jam akhir masa tayang.',
+            'announcement_end.date_format' => 'Tanggal dan jam akhir tidak valid.',
+            'announcement_image.image' => 'Unggah gambar PNG, JPG, atau JPEG.',
+            'announcement_image.mimes' => 'Format gambar harus PNG, JPG, atau JPEG.',
+            'announcement_image.max' => 'Ukuran gambar maksimal 5 MB.',
+            'announcement_image.dimensions' => 'Dimensi gambar maksimal 4096 × 4096 piksel.',
+            'announcement_cta_label.required_with' => 'Isi tulisan tombol CTA.',
+            'announcement_cta_url.required_with' => 'Isi tautan tujuan CTA.',
+            'announcement_cta_url.url' => 'Tautan CTA harus dimulai dengan http:// atau https://.',
+        ]);
+
+        $expiresAt = null;
+        if ($data['announcement_duration'] === 'until') {
+            $expiresAt = Carbon::createFromFormat('!Y-m-d\TH:i', $data['announcement_end'], HomepageAnnouncement::TIMEZONE)->getTimestamp();
+            if ($expiresAt <= now()->getTimestamp()) {
+                throw ValidationException::withMessages(['announcement_end' => 'Masa tayang harus berakhir setelah waktu sekarang (WIB).']);
+            }
+        }
+
+        DB::transaction(function () use ($request, $data, $expiresAt) {
+            // Serialize edits/removal of the single announcement, including its image.
+            $setting = AppSetting::firstOrCreate(['key' => HomepageAnnouncement::KEY], ['value' => '{}']);
+            $setting = AppSetting::whereKey($setting->id)->lockForUpdate()->firstOrFail();
+            $previous = HomepageAnnouncement::decode($setting->value);
+            $media = HomepageAnnouncement::media($previous);
+            $oldMedia = $media;
+            if ($data['announcement_type'] === 'image') {
+                if ($request->hasFile('announcement_image')) {
+                    $media = $this->createMedia($data['announcement_image'], ['kind' => HomepageAnnouncement::MEDIA_KIND]);
+                }
+                if (!$media) {
+                    throw ValidationException::withMessages(['announcement_image' => 'Pilih gambar pengumuman terlebih dahulu.']);
+                }
+            } else {
+                $media = null;
+            }
+
+            $setting->update([
+                'value' => json_encode([
+                    'revision' => (string) Str::uuid(),
+                    'type' => $data['announcement_type'],
+                    'title' => $data['announcement_title'] ?? '',
+                    'message' => $data['announcement_message'] ?? '',
+                    'media_id' => $media?->id,
+                    'expires_at' => $expiresAt,
+                    'cta_label' => $data['announcement_cta_label'] ?? '',
+                    'cta_url' => $data['announcement_cta_url'] ?? '',
+                ], JSON_THROW_ON_ERROR),
+                'updated_by' => $request->user()->id,
+            ]);
+            if ($oldMedia && $oldMedia->id !== $media?->id) {
+                $oldMedia->delete();
+            }
+        });
+
+        return redirect()->route('dashboard', ['tab' => 'website'])->with('success', 'Pop Up Announcement berhasil diterbitkan.');
+    }
+
+    public function removeAnnouncement(Request $request)
+    {
+        $this->owner($request);
+        DB::transaction(function () use ($request) {
+            $setting = AppSetting::firstOrCreate(['key' => HomepageAnnouncement::KEY], ['value' => '{}']);
+            $setting = AppSetting::whereKey($setting->id)->lockForUpdate()->firstOrFail();
+            $media = HomepageAnnouncement::media(HomepageAnnouncement::decode($setting->value));
+            $setting->update(['value' => '{}', 'updated_by' => $request->user()->id]);
+            $media?->delete();
+        });
+
+        return redirect()->route('dashboard', ['tab' => 'website'])->with('success', 'Pop Up Announcement dihapus dari homepage.');
     }
 
     public function uploadLogo(Request $request, BrandImageService $images)

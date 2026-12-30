@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\{AppSetting, MediaFile, RoomCategory};
 use App\Services\DailyBookingService;
+use App\Services\HomepageAnnouncement;
 
 class HomeController extends Controller
 {
@@ -16,7 +17,12 @@ class HomeController extends Controller
         }
         $hero=MediaFile::metadata()->where('kind','HERO')->latest()->first();
         $promoBanner=MediaFile::metadata()->where('kind','PROMO_BANNER')->latest()->first();
-        return view('home',compact('settings','categories','hero','promoBanner'));
+        $announcement = HomepageAnnouncement::current();
+        $announcementImage = HomepageAnnouncement::isActive($announcement) ? HomepageAnnouncement::media($announcement) : null;
+        $showAnnouncement = HomepageAnnouncement::isActive($announcement)
+            && ($announcement['type'] === 'text' || $announcementImage !== null);
+        return response()->view('home',compact('settings','categories','hero','promoBanner','announcement','announcementImage','showAnnouncement'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function category(RoomCategory $category, DailyBookingService $bookingService)
@@ -27,4 +33,3 @@ class HomeController extends Controller
         return view('category-facilities',compact('settings','category'));
     }
 }
-
