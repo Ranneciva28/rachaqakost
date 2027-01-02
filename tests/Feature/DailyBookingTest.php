@@ -256,6 +256,92 @@ class DailyBookingTest extends TestCase
         $this->assertEqualsCanonicalizing([$reserved->id, $room->id], $response->viewData('bookings')->first()->confirmationRooms->pluck('id')->all());
     }
 
+    public function test_admin_booking_category_choices_only_include_available_daily_rooms(): void
+    {
+        $available = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'category-availability@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        Room::create(['number' => '1.02', 'room_category_id' => $available->id, 'floor' => 1, 'status' => 'MAINTENANCE']);
+        $number = 10;
+        foreach (['Full' => ['TERISI', 100000], 'Maintenance' => ['MAINTENANCE', 100000], 'MonthlyOnly' => ['KOSONG', 0], 'TenantOccupied' => ['KOSONG', 100000]] as $name => [$status, $price]) {
+            $category = RoomCategory::create(['name' => $name, 'color' => '#174e43', 'daily_price' => $price, 'weekly_price' => 750000, 'monthly_price' => 1600000]);
+            $room = Room::create(['number' => '2.' . $number++, 'room_category_id' => $category->id, 'floor' => 2, 'status' => $status]);
+            if ($name === 'TenantOccupied') {
+                \App\Models\Tenant::create(['room_id' => $room->id, 'name' => 'Penghuni Aktif', 'phone' => '081234567890', 'move_in' => today(), 'next_due' => today()->addMonth(), 'billing_cycle' => 'MONTHLY', 'active' => true]);
+            }
+        }
+        RoomCategory::create(['name' => 'EmptyInventory', 'color' => '#174e43', 'daily_price' => 100000, 'weekly_price' => 0, 'monthly_price' => 0]);
+        $full = RoomCategory::where('name', 'Full')->firstOrFail();
+
+        $page = $this->actingAs($owner)->get(route('daily-bookings.admin', ['booking_category' => $full->id]))->assertOk()
+            ->assertSee('VIP · 1 kamar · Rp 150.000/malam')
+            ->assertDontSee('Full ·')->assertDontSee('Maintenance ·')->assertDontSee('TenantOccupied ·')->assertDontSee('MonthlyOnly ·')->assertDontSee('EmptyInventory ·');
+        $this->assertSame([$available->id], $page->viewData('categories')->pluck('id')->all());
+        $this->assertSame($available->id, $page->viewData('selectedCategory')->id);
+        $this->assertSame(today()->toDateString(), $page->viewData('availabilityDate')->toDateString());
+        $this->assertTrue($page->viewData('historyCategories')->contains('id', $full->id));
+    }
+
+    public function test_full_categories_stay_hidden_until_hold_expires_or_reserved_nights_end(): void
+    {
+        $this->travelTo(today()->addHours(10));
+        $confirmed = $this->setupInventory();
+        $held = RoomCategory::create(['name' => 'Comfort', 'color' => '#174e43', 'daily_price' => 125000, 'weekly_price' => 750000, 'monthly_price' => 1600000]);
+        Room::create(['number' => '2.01', 'room_category_id' => $held->id, 'floor' => 2, 'status' => 'KOSONG']);
+        $owner = User::create(['name' => 'Owner', 'email' => 'category-holds@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $this->actingAs($owner)->post(route('daily-bookings.admin-store'), array_merge($this->payload(0), [
+            'room_category_id' => $confirmed->id, 'payment_status' => 'PAID', 'paid_at' => today()->toDateString(), 'method' => 'Cash',
+        ]))->assertRedirect();
+        $this->post(route('daily-bookings.store', $held), $this->payload(0))->assertRedirect();
+        $paidBooking = DailyBooking::where('room_category_id', $confirmed->id)->firstOrFail();
+        $heldBooking = DailyBooking::where('room_category_id', $held->id)->firstOrFail();
+
+        $allFull = $this->get(route('daily-bookings.admin'))->assertOk()
+            ->assertSee('Tidak ada kamar tersedia')->assertDontSee('name="booking_category"', false)
+            ->assertDontSee('id="booking-form"', false)
+            ->assertSee($paidBooking->reference)->assertSee($heldBooking->reference);
+        $this->assertTrue($allFull->viewData('categories')->isEmpty());
+        $this->assertNull($allFull->viewData('selectedCategory'));
+        $history = $this->get(route('daily-bookings.admin', ['category' => $held->id]))->assertOk()
+            ->assertSee($heldBooking->reference)->assertDontSee($paidBooking->reference)->assertSee('Catat pembayaran');
+        $this->assertSame(1, $history->viewData('bookings')->total());
+        $this->assertSame([$heldBooking->room_id], $history->viewData('bookings')->first()->confirmationRooms->pluck('id')->all());
+
+        $this->patch(route('daily-bookings.check-out', $paidBooking))->assertRedirect();
+        $this->get(route('daily-bookings.admin'))->assertViewHas('categories', fn ($categories) => $categories->isEmpty());
+        $this->travel(21)->minutes();
+        $page = $this->get(route('daily-bookings.admin', ['booking_category' => $confirmed->id]))->assertOk()
+            ->assertSee('Comfort · 1 kamar · Rp 125.000/malam')->assertDontSee('VIP · 1 kamar');
+        $this->assertSame([$held->id], $page->viewData('categories')->pluck('id')->all());
+
+        // Rebooking the released room hides it again; cancellation releases it immediately.
+        $this->post(route('daily-bookings.store', $held), $this->payload(0))->assertRedirect();
+        $newHold = DailyBooking::where('room_category_id', $held->id)->latest('id')->firstOrFail();
+        $this->get(route('daily-bookings.admin'))->assertViewHas('categories', fn ($categories) => $categories->isEmpty());
+        $this->patch(route('daily-bookings.cancel', $newHold))->assertRedirect();
+        $this->get(route('daily-bookings.admin'))->assertViewHas('categories', fn ($categories) => $categories->pluck('id')->all() === [$held->id]);
+
+        $futureDate = $paidBooking->check_out->toDateString();
+        $future = $this->get(route('daily-bookings.admin', ['availability_date' => $futureDate, 'booking_category' => $confirmed->id]))->assertOk();
+        $this->assertEqualsCanonicalizing([$confirmed->id, $held->id], $future->viewData('categories')->pluck('id')->all());
+        $this->assertSame($confirmed->id, $future->viewData('selectedCategory')->id);
+        $this->assertSame($futureDate, $future->viewData('availabilityDate')->toDateString());
+        $future->assertSee('data-initial-month="' . $paidBooking->check_out->format('Y-m') . '"', false);
+    }
+
+    public function test_future_booking_only_hides_category_for_overlapping_availability_date(): void
+    {
+        $category = $this->setupInventory();
+        $owner = User::create(['name' => 'Owner', 'email' => 'category-future@example.test', 'password' => 'secret123', 'role' => 'OWNER']);
+        $this->post(route('daily-bookings.store', $category), $this->payload(2))->assertRedirect();
+        $this->actingAs($owner)->get(route('daily-bookings.admin'))->assertOk()
+            ->assertViewHas('categories', fn ($categories) => $categories->pluck('id')->all() === [$category->id]);
+        $this->get(route('daily-bookings.admin', ['availability_date' => today()->addDays(2)->toDateString()]))->assertOk()
+            ->assertViewHas('categories', fn ($categories) => $categories->isEmpty());
+        $this->get(route('daily-bookings.admin', ['availability_date' => today()->addDays(4)->toDateString()]))->assertOk()
+            ->assertViewHas('categories', fn ($categories) => $categories->pluck('id')->all() === [$category->id]);
+        $this->getJson(route('daily-bookings.admin', ['availability_date' => today()->subDay()->toDateString()]))->assertUnprocessable()->assertJsonValidationErrors('availability_date');
+    }
+
     public function test_paid_walkin_automatically_appears_in_rooms_guests_and_consolidated_payments(): void
     {
         $category = $this->setupInventory();

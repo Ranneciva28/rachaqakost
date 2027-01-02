@@ -69,7 +69,13 @@ class DailyBookingController extends Controller
 
     public function adminIndex(Request $request, DailyBookingService $service)
     {
-        $filters = $request->validate(['status' => ['nullable', Rule::in(['PENDING', 'REPORTED', 'CONFIRMED', 'EXPIRED', 'CANCELLED'])], 'date' => ['nullable', 'date_format:Y-m-d'], 'category' => ['nullable', 'integer', 'exists:room_categories,id']]);
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in(['PENDING', 'REPORTED', 'CONFIRMED', 'EXPIRED', 'CANCELLED'])],
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'category' => ['nullable', 'integer', 'exists:room_categories,id'],
+            'booking_category' => ['nullable', 'integer', 'exists:room_categories,id'],
+            'availability_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:' . today()->addMonths(6)->toDateString()],
+        ]);
         $query = DailyBooking::with(['category.rooms', 'room', 'payment'])->latest();
         if (!empty($filters['date'])) $query->whereDate('check_in', '<=', $filters['date'])->whereDate('check_out', '>', $filters['date']);
         if (!empty($filters['category'])) $query->where('room_category_id', $filters['category']);
@@ -89,9 +95,19 @@ class DailyBookingController extends Controller
                 $booking->category, $booking->check_in->toDateString(), $booking->check_out->toDateString(), $booking->id
             );
         }
-        $categories = RoomCategory::with(['rooms' => fn ($q) => $q->orderBy('floor')->orderBy('number')])->where('daily_price', '>', 0)->orderBy('name')->get();
-        $selectedCategory = $categories->firstWhere('id', (int) ($filters['category'] ?? 0)) ?? $categories->first();
-        return view('daily-bookings.admin', compact('bookings', 'filters', 'categories', 'selectedCategory'));
+        // Booking choices are independent of the history filters: a full category
+        // may still contain reservations that need payment, editing or check-out.
+        $historyCategories = RoomCategory::orderBy('name')->get();
+        $availabilityDate = CarbonImmutable::parse($filters['availability_date'] ?? today()->toDateString());
+        $dailyCategories = $historyCategories->filter(fn ($category) => (float) $category->daily_price > 0);
+        $availableCounts = $dailyCategories->mapWithKeys(fn ($category) => [
+            $category->id => $service->availableRooms(
+                $category, $availabilityDate->toDateString(), $availabilityDate->addDay()->toDateString()
+            )->count(),
+        ]);
+        $categories = $dailyCategories->filter(fn ($category) => $availableCounts[$category->id] > 0)->values();
+        $selectedCategory = $categories->firstWhere('id', (int) ($filters['booking_category'] ?? $filters['category'] ?? 0)) ?? $categories->first();
+        return view('daily-bookings.admin', compact('bookings', 'filters', 'categories', 'selectedCategory', 'historyCategories', 'dailyCategories', 'availableCounts', 'availabilityDate'));
     }
 
     public function adminAvailability(Request $request, RoomCategory $category, DailyBookingService $service)
@@ -130,7 +146,7 @@ class DailyBookingController extends Controller
             throw ValidationException::withMessages(['check_in_now' => 'Check-in langsung hanya boleh untuk tamu yang sudah membayar dan mulai menginap hari ini.']);
         }
         $booking = $service->createByAdmin(RoomCategory::findOrFail($data['room_category_id']), $data, $request->user()->id);
-        return redirect()->route('daily-bookings.admin', ['category' => $booking->room_category_id, 'date' => $booking->check_in->toDateString()])
+        return redirect()->route('daily-bookings.admin', ['category' => $booking->room_category_id, 'date' => $booking->check_in->toDateString(), 'availability_date' => $booking->check_in->toDateString()])
             ->with('success', $booking->status === 'CONFIRMED' ? 'Walk-in dibuat; pembayaran tercatat sekali di laporan keuangan.' : 'Reservasi dibuat; slot ditahan 20 menit sampai pembayaran diverifikasi.');
     }
 

@@ -9,8 +9,8 @@ const base = 'http://localhost';
 const mime = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 (async () => {
     const suites = [
-        {engine:chromium, label:'Chromium', sizes:[[320,568],[390,844],[430,844],[768,844],[1280,844]], pages:['dashboard','tenants','payments','reservations','edit','finance','home','public-booking']},
-        {engine:webkit, label:'WebKit (Safari)', sizes:[[320,568],[390,664],[430,932],[390,430],[768,844]], pages:['dashboard']},
+        {engine:chromium, label:'Chromium', sizes:[[320,568],[390,844],[430,844],[768,844],[1280,844]], pages:['dashboard','tenants','payments','reservations','reservations-available','edit','finance','home','public-booking']},
+        {engine:webkit, label:'WebKit (Safari)', sizes:[[320,568],[390,664],[430,932],[390,430],[768,844]], pages:['dashboard','reservations','reservations-available']},
     ];
     for (const suite of suites) {
     const browser = await suite.engine.launch({headless:true, ...(suite.engine===chromium ? {args:['--no-sandbox']} : {})});
@@ -37,11 +37,26 @@ const mime = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png'
                 await page.goto(base+'/fixture/'+name+'.html');
                 await page.waitForLoadState('domcontentloaded');
                 const isPublic = ['home','public-booking'].includes(name);
-                const layout = await page.evaluate(() => ({body:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,oversized:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>innerWidth+2 && r.height>0 && getComputedStyle(el).position!=='fixed';}).slice(0,8).map(el=>el.className)}));
+                const layout = await page.evaluate(() => ({body:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,oversized:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return (r.width>innerWidth+2 || r.right>innerWidth+2 || (el.scrollWidth>el.clientWidth+2 && r.right+el.scrollWidth-el.clientWidth>innerWidth+2)) && r.height>0 && getComputedStyle(el).position!=='fixed';}).slice(0,12).map(el=>({tag:el.tagName,cls:el.className,id:el.id,w:el.clientWidth,scroll:el.scrollWidth,right:Math.round(el.getBoundingClientRect().right)}))}));
                 assert.ok(layout.body <= layout.viewport+2, name+' @ '+width+' has page overflow: '+JSON.stringify(layout));
                 if (isPublic) {
                     assert.equal(await page.locator('.mobile-bottom-nav').count(),0);
                     continue;
+                }
+                if (name==='reservations' || name==='reservations-available') {
+                    const picker=page.getByRole('form',{name:'Kategori kalender'});
+                    assert.ok(await picker.locator('input[name="availability_date"]').isVisible());
+                    assert.ok(await picker.getByRole('button',{name:'Cek ketersediaan'}).isVisible());
+                    if (name==='reservations') {
+                        assert.equal(await picker.locator('select[name="booking_category"]').count(),0);
+                        assert.equal(await page.locator('#booking-form').count(),0);
+                        assert.ok(await page.getByText('Tidak ada kamar tersedia',{exact:true}).isVisible());
+                    } else {
+                        const choices=await picker.locator('select[name="booking_category"] option').allTextContents();
+                        assert.deepEqual(choices,['Premium · 1 kamar · Rp 175.000/malam']);
+                        assert.ok(await page.locator('#booking-form').isVisible());
+                    }
+                    assert.ok(await page.getByRole('form',{name:'Filter daftar reservasi'}).locator('select[name="category"]').isVisible());
                 }
                 const bar = page.locator('.mobile-bottom-nav');
                 assert.equal(await bar.isVisible(),width<=820);
