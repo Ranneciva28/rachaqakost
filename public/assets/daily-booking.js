@@ -20,7 +20,7 @@
   const maxCheckIn = calendar.dataset.maxCheckIn;
   const today = calendar.dataset.today;
   const months = new Map();
-  let month = firstMonth;
+  let month = calendar.dataset.initialMonth || firstMonth;
   let start = checkIn.value || '';
   let end = checkOut.value || '';
   let preview = '';

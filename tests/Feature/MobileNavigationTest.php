@@ -39,6 +39,12 @@ class MobileNavigationTest extends TestCase
                 ->assertSee('mobile-panel.js')->assertSee('aria-current="page"',false);
             $this->fixture($name, $response->getContent());
         }
+        $availableCategory = RoomCategory::create(['name'=>'Premium','color'=>'#174e43','daily_price'=>175000,'weekly_price'=>750000,'monthly_price'=>1600000]);
+        Room::create(['number'=>'2.01','room_category_id'=>$availableCategory->id,'floor'=>2,'status'=>'KOSONG']);
+        $response = $this->get(route('daily-bookings.admin'))->assertOk()->assertSee('Premium · 1 kamar · Rp 175.000/malam')
+            ->assertDontSee('VIP · 1 kamar')->assertSee($booking->reference);
+        $this->fixture('reservations-available', $response->getContent());
+
         foreach (['home'=>route('home'),'public-booking'=>route('daily-bookings.create',$category)] as $name=>$url) {
             $response = $this->get($url)->assertOk()->assertSee($name==='home'?'homepage-v2.css':'mobile-public.css')
                 ->assertDontSee('id="mobileAdminNavigation"',false);

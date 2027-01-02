@@ -9,8 +9,8 @@ const base = 'http://localhost';
 const mime = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 (async () => {
     const suites = [
-        {engine:chromium, label:'Chromium', sizes:[[320,568],[390,844],[430,844],[768,844],[1280,844]], pages:['dashboard','tenants','payments','reservations','edit','finance','home','public-booking']},
-        {engine:webkit, label:'WebKit (Safari)', sizes:[[320,568],[390,664],[430,932],[390,430],[768,844]], pages:['dashboard']},
+        {engine:chromium, label:'Chromium', sizes:[[320,568],[390,844],[430,844],[768,844],[1280,844]], pages:['dashboard','tenants','payments','reservations','reservations-available','edit','finance','home','public-booking']},
+        {engine:webkit, label:'WebKit (Safari)', sizes:[[320,568],[390,664],[430,932],[390,430],[768,844]], pages:['dashboard','reservations','reservations-available']},
     ];
     for (const suite of suites) {
     const browser = await suite.engine.launch({headless:true, ...(suite.engine===chromium ? {args:['--no-sandbox']} : {})});
@@ -42,6 +42,21 @@ const mime = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png'
                 if (isPublic) {
                     assert.equal(await page.locator('.mobile-bottom-nav').count(),0);
                     continue;
+                }
+                if (name==='reservations' || name==='reservations-available') {
+                    const picker=page.getByRole('form',{name:'Kategori kalender'});
+                    assert.ok(await picker.locator('input[name="availability_date"]').isVisible());
+                    assert.ok(await picker.getByRole('button',{name:'Cek ketersediaan'}).isVisible());
+                    if (name==='reservations') {
+                        assert.equal(await picker.locator('select[name="booking_category"]').count(),0);
+                        assert.equal(await page.locator('#booking-form').count(),0);
+                        assert.ok(await page.getByText('Tidak ada kamar tersedia',{exact:true}).isVisible());
+                    } else {
+                        const choices=await picker.locator('select[name="booking_category"] option').allTextContents();
+                        assert.deepEqual(choices,['Premium · 1 kamar · Rp 175.000/malam']);
+                        assert.ok(await page.locator('#booking-form').isVisible());
+                    }
+                    assert.ok(await page.getByRole('form',{name:'Filter daftar reservasi'}).locator('select[name="category"]').isVisible());
                 }
                 const bar = page.locator('.mobile-bottom-nav');
                 assert.equal(await bar.isVisible(),width<=820);
