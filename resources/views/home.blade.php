@@ -166,7 +166,7 @@
                                     @endif
                                     <span aria-hidden="true">→</span>
                                 </a>
-                                <a class="rk-facilities-link" href="{{ route('categories.facilities', $category) }}">Lihat Fasilitas <span aria-hidden="true">↗</span></a>
+                                <a class="rk-facilities-link" href="{{ route('categories.facilities', $category) }}{{ $category->main_video_token ? '#video-utama' : '' }}">{{ $category->main_video_token ? 'Lihat Video & Fasilitas' : 'Lihat Fasilitas' }} <span aria-hidden="true">↗</span></a>
                             </div>
                         </div>
                     </article>

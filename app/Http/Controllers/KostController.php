@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use App\Services\LedgerTableService;
 use App\Services\DailyBookingService;
 use App\Services\HomepageAnnouncement;
+use App\Services\CategoryVideoService;
 
 class KostController extends Controller
 {
@@ -121,7 +122,21 @@ class KostController extends Controller
 
     public function storeCategory(Request $request) { $this->ownerOnly($request); RoomCategory::create($this->categoryData($request)); return back()->with('success','Kategori berhasil ditambahkan.'); }
     public function updateCategory(Request $request, RoomCategory $category) { $this->ownerOnly($request); $category->update($this->categoryData($request,$category)); return back()->with('success','Kategori dan harga diperbarui.'); }
-    public function destroyCategory(Request $request, RoomCategory $category) { $this->ownerOnly($request); if($category->rooms()->exists())return back()->withErrors(['category'=>'Kategori masih dipakai kamar. Pindahkan atau hapus kamar tersebut lebih dulu.']); $category->delete(); return back()->with('success','Kategori kamar berhasil dihapus.'); }
+    public function destroyCategory(Request $request, RoomCategory $category, CategoryVideoService $videos)
+    {
+        $this->ownerOnly($request);
+        $token = DB::transaction(function () use ($category) {
+            $locked = RoomCategory::whereKey($category->id)->lockForUpdate()->firstOrFail();
+            if ($locked->rooms()->exists()) {
+                throw ValidationException::withMessages(['category'=>'Kategori masih dipakai kamar. Pindahkan atau hapus kamar tersebut lebih dulu.']);
+            }
+            $token = $locked->main_video_token;
+            $locked->delete();
+            return $token;
+        });
+        $videos->removeFile($token);
+        return back()->with('success','Kategori kamar berhasil dihapus.');
+    }
 
     public function storeRoom(Request $request)
     {

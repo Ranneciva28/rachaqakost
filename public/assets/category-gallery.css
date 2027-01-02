@@ -199,3 +199,34 @@
         transition: none;
     }
 }
+
+/* One optional main video, with native controls and both portrait/landscape support. */
+.category-main-video {
+    grid-column: 1 / -1;
+    min-width: 0;
+    align-self: start;
+    padding: 16px;
+    border-radius: 18px;
+    background: #fff;
+    border: 1px solid var(--line);
+    scroll-margin-top: 20px;
+}
+.category-main-video h2 {
+    margin: 0 0 12px;
+    font-size: 19px;
+    line-height: 1.35;
+    color: var(--green);
+}
+.category-main-video video {
+    display: block;
+    width: 100%;
+    max-height: min(560px, 72vh);
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    border-radius: 12px;
+    background: #102822;
+}
+@media (max-width: 560px) {
+    .category-main-video { padding: 12px; }
+    .category-main-video video { aspect-ratio: 4 / 3; max-height: min(420px, 66vh); }
+}
