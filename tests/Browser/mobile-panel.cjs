@@ -37,7 +37,7 @@ const mime = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png'
                 await page.goto(base+'/fixture/'+name+'.html');
                 await page.waitForLoadState('domcontentloaded');
                 const isPublic = ['home','public-booking'].includes(name);
-                const layout = await page.evaluate(() => ({body:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,oversized:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>innerWidth+2 && r.height>0 && getComputedStyle(el).position!=='fixed';}).slice(0,8).map(el=>el.className)}));
+                const layout = await page.evaluate(() => ({body:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,oversized:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return (r.width>innerWidth+2 || r.right>innerWidth+2 || (el.scrollWidth>el.clientWidth+2 && r.right+el.scrollWidth-el.clientWidth>innerWidth+2)) && r.height>0 && getComputedStyle(el).position!=='fixed';}).slice(0,12).map(el=>({tag:el.tagName,cls:el.className,id:el.id,w:el.clientWidth,scroll:el.scrollWidth,right:Math.round(el.getBoundingClientRect().right)}))}));
                 assert.ok(layout.body <= layout.viewport+2, name+' @ '+width+' has page overflow: '+JSON.stringify(layout));
                 if (isPublic) {
                     assert.equal(await page.locator('.mobile-bottom-nav').count(),0);
