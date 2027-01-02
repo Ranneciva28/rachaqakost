@@ -37,6 +37,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/mobile-panel.cjs
           NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/announcement.cjs
           NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/homepage.cjs
+          NODE_PATH="$RUNNER_TEMP/rk-browser/node_modules" node tests/Browser/blog.cjs
           rm -rf storage/framework/testing/mobile-fixtures
       - name: Build production container
         run: docker build --tag rachaqakost-ci .
@@ -61,3 +62,4 @@ jobs:
             sleep 1
           done
           test "$healthy" = true
+

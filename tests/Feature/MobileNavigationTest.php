@@ -40,7 +40,7 @@ class MobileNavigationTest extends TestCase
             $this->fixture($name, $response->getContent());
         }
         foreach (['home'=>route('home'),'public-booking'=>route('daily-bookings.create',$category)] as $name=>$url) {
-            $response = $this->get($url)->assertOk()->assertSee('mobile-public.css')
+            $response = $this->get($url)->assertOk()->assertSee($name==='home'?'homepage-v2.css':'mobile-public.css')
                 ->assertDontSee('id="mobileAdminNavigation"',false);
             $this->fixture($name, $response->getContent());
         }
@@ -68,3 +68,4 @@ class MobileNavigationTest extends TestCase
         file_put_contents($dir.'/'.$name.'.html',$html);
     }
 }
+

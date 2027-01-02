@@ -4,9 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="description" content="{{ $settings['site_hero_subtitle'] }}">
-    <title>RachaqaKost — Kost Harian, Mingguan &amp; Bulanan</title>
+    <title>Rachaqa Kost Cilegon — Kost Harian, Mingguan &amp; Bulanan</title>
+    <link rel="canonical" href="{{ \App\Services\SiteSeo::canonical('/') }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Rachaqa Kost Cilegon">
+    <meta property="og:description" content="{{ $settings['site_hero_subtitle'] }}">
     @include('partials.branding-head')
-    <link rel="stylesheet" href="{{ asset('assets/homepage-v2.css') }}?v=20261230">
+    <link rel="stylesheet" href="{{ asset('assets/homepage-v2.css') }}?v=20270102-blog">
     @if($showAnnouncement)
         <link rel="stylesheet" href="{{ asset('assets/announcement.css') }}?v=20261230">
     @endif
@@ -37,6 +41,7 @@
             <a href="#pilihan-kamar">Pilihan kamar</a>
             <a href="#tentang">Tentang</a>
             <a href="#lokasi">Lokasi</a>
+            <a href="{{ route('blog.index') }}">Blog</a>
         </nav>
         <a class="rk-button rk-header-contact" href="{{ $wa() }}" target="_blank" rel="noopener noreferrer">WhatsApp <span aria-hidden="true">↗</span></a>
     </div>
@@ -172,6 +177,27 @@
         </div>
     </section>
 
+    @if($latestPosts->isNotEmpty())
+        <section class="rk-home-blog" aria-labelledby="rk-home-blog-title">
+            <div class="rk-container">
+                <div class="rk-section-heading">
+                    <div><h2 id="rk-home-blog-title">Panduan menginap di Cilegon</h2><p>Informasi perjalanan dan tempat menginap dari Rachaqa Kost.</p></div>
+                    <a class="rk-button rk-button-outline" href="{{ route('blog.index') }}">Semua artikel <span aria-hidden="true">→</span></a>
+                </div>
+                <div class="rk-home-blog-grid">
+                    @foreach($latestPosts as $post)
+                        <article class="rk-home-blog-card">
+                            <time datetime="{{ $post->published_at->toDateString() }}">{{ $post->published_at->translatedFormat('d F Y') }}</time>
+                            <h3><a href="{{ route('blog.show',$post->slug) }}">{{ $post->title }}</a></h3>
+                            <p>{{ $post->excerpt }}</p>
+                            <a class="rk-facilities-link rk-blog-read" href="{{ route('blog.show',$post->slug) }}">Baca artikel <span aria-hidden="true">→</span></a>
+                        </article>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endif
+
     <section class="rk-about-section" id="tentang" aria-labelledby="rk-about-title">
         <div class="rk-container rk-about">
             <div class="rk-about-copy">
@@ -213,6 +239,7 @@
             <span class="rk-brand-name">Rachaqa<span>Kost</span></span>
         </a>
         <p>Kost harian, mingguan &amp; bulanan.</p>
+        <a class="rk-footer-blog" href="{{ route('blog.index') }}">Blog Rachaqa</a>
         <a class="rk-back-top" href="#top">Kembali ke atas ↑</a>
     </div>
 </footer>
