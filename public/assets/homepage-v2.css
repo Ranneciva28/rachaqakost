@@ -234,6 +234,7 @@ a.rk-promo-image:hover { box-shadow: 0 0 0 2px #a9c6b9; }
     .rk-menu-caret { display: block; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translateY(-1px); }
     .rk-mobile-menu[open] .rk-menu-trigger { background: var(--rk-light); border-color: #bcd3c7; }
     .rk-mobile-menu[open] .rk-menu-caret { transform: rotate(225deg); }
+    .rk-mobile-menu:not([open]) .rk-mobile-links { display: none; }
     .rk-mobile-links { position: absolute; top: calc(100% + 7px); right: 0; z-index: 2; width: min(235px, calc(100vw - 28px)); max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); overflow: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--rk-line); border-radius: 13px; box-shadow: 0 14px 40px #193c3330; background: #fff; }
     .rk-home .rk-mobile-links a { display: flex; min-height: 48px; align-items: center; padding: 10px 12px; color: var(--rk-green); font-size: 14px; font-weight: 650; border-radius: 8px; }
     .rk-mobile-links a:hover, .rk-mobile-links a:focus-visible, .rk-mobile-links a[aria-current="page"] { background: var(--rk-light); }
@@ -242,8 +243,9 @@ a.rk-promo-image:hover { box-shadow: 0 0 0 2px #a9c6b9; }
 }
 @media (max-width: 390px) {
     .rk-header-inner { gap: 6px; }
+    .rk-header .rk-brand { gap: 5px; }
     .rk-header .rk-brand-logo { width: 30px; height: 30px; }
-    .rk-header .rk-brand-name { font-size: 15px; }
+    .rk-header .rk-brand-name { font-size: 14px; }
     .rk-menu-trigger { padding: 8px; }
     .rk-menu-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
     .rk-home .rk-header-contact { padding-inline: 9px; font-size: 12px; }

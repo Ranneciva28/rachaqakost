@@ -37,6 +37,8 @@ const mime={'.css':'text/css','.js':'text/javascript'};
                             await menu.locator('summary').click();
                             assert.equal(await menu.evaluate(e=>e.open),true);
                             assert.equal(await menu.locator('nav a').count(),4);
+                            const bounds=await menu.locator('nav a').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height};}));
+                            assert.ok(bounds.every(r=>r.left>=-1&&r.right<=width+1&&r.height>=44),'Open blog dropdown clipped: '+JSON.stringify(bounds));
                             assert.equal(await menu.locator('nav a[aria-current=page]').innerText(),'Blog');
                             await page.keyboard.press('Escape');
                             assert.equal(await menu.evaluate(e=>e.open),false);
