@@ -230,3 +230,12 @@
     .category-main-video { padding: 12px; }
     .category-main-video video { aspect-ratio: 4 / 3; max-height: min(420px, 66vh); }
 }
+
+@media (max-width: 560px) {
+    /* Keep the existing category header within a narrow 320px viewport. */
+    .detail-nav { gap: 10px; flex-wrap: wrap; align-items: center; }
+    .detail-nav .detail-brand { min-width: 0; }
+    .detail-nav .back-home { max-width: 100%; overflow-wrap: anywhere; }
+    .detail-layout { grid-template-columns: minmax(0, 1fr); }
+    .detail-heading h1 { overflow-wrap: anywhere; }
+}

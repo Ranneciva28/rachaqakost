@@ -32,7 +32,7 @@ const mime={'.css':'text/css','.js':'text/javascript'};
                         const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height}};
                         return {viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,
                             videos:videos.map(e=>({...rect(e),controls:e.controls,autoplay:e.autoplay,inline:e.hasAttribute('playsinline'),preload:e.preload})),
-                            controls:controls.map(rect)};
+                            controls:controls.map(rect),overflow:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>document.documentElement.clientWidth+2;}).slice(0,12).map(e=>({tag:e.tagName,cls:typeof e.className==='string'?e.className:'',...rect(e)}))};
                     },sel);
                     assert.ok(result.scroll<=result.viewport+2,label+' '+name+' '+width+' overflow '+JSON.stringify(result));
                     assert.equal(result.videos.length,1,label+' '+name+' video slot');
