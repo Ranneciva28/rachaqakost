@@ -13,6 +13,14 @@ class CategoryVideoTest extends TestCase
 {
     use RefreshDatabase;
 
+    private array $tempVideos = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->tempVideos as $temp) @unlink($temp);
+        parent::tearDown();
+    }
+
     private function category(string $name = 'Premium'): RoomCategory
     {
         return RoomCategory::create(['name'=>$name,'color'=>'#174d43','daily_price'=>150000,'weekly_price'=>750000,'monthly_price'=>1400000]);
@@ -30,7 +38,10 @@ class CategoryVideoTest extends TestCase
 
     private function video(string $name = 'tour.mp4'): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent($name, $this->sample());
+        $temp = tempnam(sys_get_temp_dir(), 'rk-mp4-');
+        $this->tempVideos[] = $temp;
+        file_put_contents($temp, $this->sample());
+        return new UploadedFile($temp, $name, 'video/mp4', UPLOAD_ERR_OK, true);
     }
 
     public function test_single_video_upload_public_byte_ranges_and_responsive_views(): void
@@ -109,7 +120,7 @@ class CategoryVideoTest extends TestCase
         $category->refresh();
         $token=$category->main_video_token;
         $this->post($upload,['video'=>$this->video('tour.mov')])->assertSessionHasErrors('video');
-        $this->post($upload,['video'=>$this->video()->size(51201)])->assertSessionHasErrors('video');
+        $this->post($upload,['video'=>UploadedFile::fake()->createWithContent('large.mp4',$this->sample())->mimeType('video/mp4')->size(51201)])->assertSessionHasErrors('video');
         // A real, non-video file with an MP4 extension must be rejected by MIME detection.
         $tmp=tempnam(sys_get_temp_dir(),'rk-video-');
         file_put_contents($tmp,'<?php echo 1;');
