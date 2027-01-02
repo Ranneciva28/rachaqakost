@@ -1,0 +1,32 @@
+.rk-blog-admin{min-width:0}
+.rk-editor-panel{padding:22px;margin-bottom:20px;min-width:0}
+.rk-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.rk-editor-heading h2{font-size:20px;margin:0 0 6px;color:#173d37}
+.rk-editor-heading p{margin:0;color:#647970;font-size:14px;line-height:1.5}
+.rk-editor-actions,.rk-editor-seo-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rk-editor-actions .btn,.rk-editor-seo-links .btn{white-space:normal;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.rk-admin-posts{display:grid;gap:12px}
+.rk-admin-post{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:18px;border-radius:13px;border:1px solid #dce6df;background:#fff}
+.rk-admin-post-main{min-width:0;overflow-wrap:anywhere}
+.rk-admin-post h3{font-size:17px;color:#173d37;margin:9px 0 5px}
+.rk-admin-post p{color:#526b60;font-size:14px;line-height:1.5;margin:0 0 8px}
+.rk-admin-post small{font-size:12px;color:#647970}
+.rk-blog-status{display:inline-flex;padding:5px 9px;border-radius:7px;background:#f4ecdf;color:#8b5a25;font-size:12px;font-weight:700}
+.rk-blog-status.published{background:#e6f1e9;color:#24674f}
+.rk-editor-pagination{margin-top:16px}
+.rk-editor-form{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,1fr);gap:24px;align-items:start}
+.rk-editor-main,.rk-editor-side{min-width:0;display:flex;flex-direction:column;gap:8px}
+.rk-editor-side{background:#f7f8f5;border:1px solid #dce6df;padding:18px;border-radius:13px}
+.rk-editor-side h3{font-size:17px;color:#173d37;margin:4px 0 5px}
+.rk-editor-form label{font-size:14px;font-weight:700;color:#173d37;margin-top:11px}
+.rk-editor-form input,.rk-editor-form textarea,.rk-editor-form select{width:100%;min-width:0;max-width:100%;border:1px solid #d2ddd4;background:#fff;border-radius:9px;padding:11px 12px;font:inherit;line-height:1.5;color:#18352f}
+.rk-editor-form input,.rk-editor-form select{min-height:45px}
+.rk-editor-form textarea{resize:vertical}
+.rk-editor-form input[readonly]{background:#edf1ed}
+.rk-editor-form small,.rk-editor-hint{color:#647970;font-size:12px;line-height:1.55;margin:0}
+#blog-body{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:14px;min-height:420px}
+.rk-editor-url{overflow-wrap:anywhere;background:#fff;border:1px solid #dce6df;border-radius:9px;padding:12px;display:grid;gap:5px;font-size:12px;color:#526b60}
+.rk-editor-side .btn{margin-top:10px;min-height:48px}
+.rk-editor-delete .rk-editor-heading{margin-bottom:0}
+.rk-editor-panel :focus-visible{outline:3px solid #b17c36;outline-offset:2px}
+@media(max-width:950px){.rk-editor-form,.rk-admin-post{grid-template-columns:minmax(0,1fr)}.rk-editor-panel{padding:15px}.rk-editor-side{padding:14px}.rk-blog-admin .rk-editor-form input,.rk-blog-admin .rk-editor-form textarea,.rk-blog-admin .rk-editor-form select{font-size:16px}.rk-editor-actions .btn{min-height:44px}}

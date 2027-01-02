@@ -5,7 +5,7 @@
         'dashboard'=>'Ringkasan', 'rooms'=>'Kamar & kategori', 'tenants'=>'Penghuni',
         'daily-bookings'=>'Reservasi harian', 'payments'=>'Pembayaran', 'expenses'=>'Pengeluaran',
         'maintenance'=>'Maintenance', 'form-drafts'=>'Draft Formulir', 'form-builder'=>'Atur Formulir',
-        'waiting-list'=>'Waiting List', 'website'=>'Homepage', 'users'=>'Tim',
+        'waiting-list'=>'Waiting List', 'website'=>'Homepage', 'blog'=>'Blog & SEO', 'users'=>'Tim',
         'finance'=>'Keuangan', 'business-simulation'=>'Simulasi Bisnis', 'imports'=>'Import Data',
     ], $titles ?? []);
     $mobileGroups = [
@@ -34,6 +34,7 @@
         ];
         $mobileGroups['Website & Sistem'] = [
             ['website','globe','Homepage',route('dashboard',['tab'=>'website'])],
+            ['blog','file','Blog & SEO',route('admin.blog.index')],
             ['users','users','Tim',route('dashboard',['tab'=>'users'])],
         ];
     }

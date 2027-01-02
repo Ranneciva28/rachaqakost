@@ -1,6 +1,10 @@
 <?php
-use App\Http\Controllers\{AuthController,BusinessSimulationController,DailyBookingController,DatabaseExportController,FinanceController,HomeController,ImportController,KostController,MediaController,TenantDataFormController,TenantFormBuilderController,UserController,WaitingListController,WaitingListFormBuilderController,WebsiteController};use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\{AuthController,BlogAdminController,BlogController,SeoController,BusinessSimulationController,DailyBookingController,DatabaseExportController,FinanceController,HomeController,ImportController,KostController,MediaController,TenantDataFormController,TenantFormBuilderController,UserController,WaitingListController,WaitingListFormBuilderController,WebsiteController};use Illuminate\Support\Facades\Route;
 Route::get('/',[HomeController::class,'index'])->name('home');
+Route::get('/blog',[BlogController::class,'index'])->name('blog.index');
+Route::get('/blog/{slug}',[BlogController::class,'show'])->where('slug','[a-z0-9]+(?:-[a-z0-9]+)*')->name('blog.show');
+Route::get('/robots.txt',[SeoController::class,'robots'])->name('seo.robots');
+Route::get('/sitemap.xml',[SeoController::class,'sitemap'])->name('seo.sitemap');
 Route::get('/media/{media}',[MediaController::class,'show'])->whereNumber('media')->name('media.public');
 Route::get('/kategori-kamar/{category}',[HomeController::class,'category'])->whereNumber('category')->name('categories.facilities');
 Route::get('/reservasi-harian/{category}',[DailyBookingController::class,'show'])->whereNumber('category')->name('daily-bookings.create');
@@ -14,6 +18,13 @@ Route::get('/formpenghuni/{token}',[TenantDataFormController::class,'publicShow'
 Route::post('/formpenghuni/{token}',[TenantDataFormController::class,'publicSubmit'])->middleware('throttle:5,1')->name('tenant-form.submit');
 Route::middleware('guest')->group(function(){Route::get('/login',[AuthController::class,'create'])->name('login');Route::post('/login',[AuthController::class,'store'])->middleware('throttle:6,1');});
 Route::middleware('auth')->group(function(){
+ Route::get('/panel/blog',[BlogAdminController::class,'index'])->name('admin.blog.index');
+ Route::get('/panel/blog/create',[BlogAdminController::class,'create'])->name('admin.blog.create');
+ Route::post('/panel/blog',[BlogAdminController::class,'store'])->name('admin.blog.store');
+ Route::get('/panel/blog/{post}/edit',[BlogAdminController::class,'edit'])->whereNumber('post')->name('admin.blog.edit');
+ Route::patch('/panel/blog/{post}',[BlogAdminController::class,'update'])->whereNumber('post')->name('admin.blog.update');
+ Route::delete('/panel/blog/{post}',[BlogAdminController::class,'destroy'])->whereNumber('post')->name('admin.blog.destroy');
+ Route::get('/panel/blog/{post}/preview',[BlogController::class,'preview'])->whereNumber('post')->name('admin.blog.preview');
  Route::get('/reservasi-admin',[DailyBookingController::class,'adminIndex'])->name('daily-bookings.admin');
  Route::get('/reservasi-admin/kategori/{category}/kalender',[DailyBookingController::class,'adminAvailability'])->whereNumber('category')->name('daily-bookings.admin-availability');
  Route::get('/reservasi-admin/kategori/{category}/kamar-tersedia',[DailyBookingController::class,'adminAvailableRooms'])->whereNumber('category')->name('daily-bookings.admin-rooms');

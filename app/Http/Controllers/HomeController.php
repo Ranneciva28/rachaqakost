@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{AppSetting, MediaFile, RoomCategory};
+use App\Models\{AppSetting, BlogPost, MediaFile, RoomCategory};
 use App\Services\DailyBookingService;
 use App\Services\HomepageAnnouncement;
+use Illuminate\Support\Facades\Schema;
 
 class HomeController extends Controller
 {
@@ -21,7 +22,11 @@ class HomeController extends Controller
         $announcementImage = HomepageAnnouncement::isActive($announcement) ? HomepageAnnouncement::media($announcement) : null;
         $showAnnouncement = HomepageAnnouncement::isActive($announcement)
             && ($announcement['type'] === 'text' || $announcementImage !== null);
-        return response()->view('home',compact('settings','categories','hero','promoBanner','announcement','announcementImage','showAnnouncement'))
+        // Keep the homepage available during the short interval before the new blog migration is applied.
+        $latestPosts = Schema::hasTable('blog_posts')
+            ? BlogPost::published()->orderByDesc('published_at')->orderByDesc('id')->limit(3)->get(['id','title','slug','excerpt','published_at'])
+            : collect();
+        return response()->view('home',compact('settings','categories','hero','promoBanner','announcement','announcementImage','showAnnouncement','latestPosts'))
             ->header('Cache-Control', 'private, no-store');
     }
 
