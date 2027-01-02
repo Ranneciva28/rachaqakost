@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{RoomCategory, Room, User};
+use App\Models\{MediaFile, RoomCategory, Room, User};
 use App\Services\CategoryVideoService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -72,7 +72,10 @@ class CategoryVideoTest extends TestCase
         $this->get(route('home'))->assertOk()
             ->assertSee($url.'#video-utama',false)
             ->assertSee('Lihat Video &amp; Fasilitas',false)
-            ->assertDontSee('<video controls',false);
+            ->assertSee('data-room-video-url="'.$category->mainVideoUrl().'"',false)
+            ->assertSee('id="rk-room-video-dialog"',false)
+            ->assertSee('class="rk-room-play"',false)
+            ->assertDontSee('<source src=',false);
         $this->fixture('category-video-public',$public->getContent());
         $this->fixture('category-video-admin',$admin->getContent());
 
@@ -104,7 +107,48 @@ class CategoryVideoTest extends TestCase
         Storage::disk('local')->assertMissing($newPath);
         $this->get($newUrl)->assertNotFound();
         $this->get($url)->assertOk()->assertDontSee('class="category-main-video"',false);
+        $this->get(route('home'))->assertOk()->assertDontSee('id="rk-room-video-dialog"',false)->assertDontSee('data-room-video-url=',false);
         $this->assertSame([],Storage::disk('local')->allFiles(CategoryVideoService::DIRECTORY));
+    }
+
+    public function test_homepage_video_popup_has_distinct_triggers_and_lazy_source(): void
+    {
+        Storage::fake('local');
+        $owner=$this->user();
+        $premium=$this->category('Premium');
+        $vip=$this->category('VIP');
+        $economy=$this->category('Ekonomi');
+
+        foreach ([$premium,$vip] as $category) {
+            $this->actingAs($owner)->post(route('website.category-video.store',$category),['video'=>$this->video()])->assertRedirect();
+            $category->refresh();
+        }
+
+        // One video has a thumbnail; the other must still expose a play affordance.
+        $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=');
+        $stream=fopen('php://temp','r+');
+        fwrite($stream,$png);
+        rewind($stream);
+        try {
+            $photo=MediaFile::create(['kind'=>'CATEGORY','room_category_id'=>$premium->id,'is_thumbnail'=>true,'original_name'=>'room.png','mime_type'=>'image/png','size'=>strlen($png),'contents'=>$stream,'position'=>0]);
+        } finally { fclose($stream); }
+
+        $response=$this->get(route('home'))->assertOk()
+            ->assertSee(route('media.public',$photo),false)
+            ->assertSee('data-room-video-url="'.$premium->mainVideoUrl().'"',false)
+            ->assertSee('data-room-video-url="'.$vip->mainVideoUrl().'"',false)
+            ->assertSee('aria-label="Putar video kamar Premium"',false)
+            ->assertSee('aria-label="Putar video kamar VIP"',false)
+            ->assertSee('aria-label="Lihat fasilitas kamar Ekonomi"',false)
+            ->assertDontSee('aria-label="Putar video kamar Ekonomi"',false)
+            ->assertSee('id="rk-room-video-player" controls playsinline preload="none"',false)
+            ->assertDontSee('<source src=',false)
+            ->assertDontSee('Tarif harian mulai dari');
+        $html=$response->getContent();
+        $this->assertSame(2,substr_count($html,'data-room-video-url='));
+        $this->assertSame(1,substr_count($html,'id="rk-room-video-dialog"'));
+        $this->assertSame(2,substr_count($html,'class="rk-room-play"'));
+        $this->fixture('home-category-video',$html);
     }
 
     public function test_video_permissions_and_validation_preserve_existing_video(): void

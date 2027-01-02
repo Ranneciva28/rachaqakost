@@ -21,7 +21,10 @@ async function checkPage(page, name, width, height) {
         return {
             viewport:document.documentElement.clientWidth, documentWidth:document.documentElement.scrollWidth,
             header:bounds(header), hero:bounds(hero), rooms:bounds(rooms),
-            nav:[...header.querySelectorAll('a')].map(bounds),
+            nav:[...header.querySelectorAll('a,summary')].filter(el=>el.getClientRects().length && !el.closest('.rk-mobile-links')).map(bounds),
+            menu:bounds(header.querySelector('.rk-menu-trigger')), contact:bounds(header.querySelector('.rk-header-contact')),
+            desktopVisible:header.querySelector('.rk-desktop-nav').getClientRects().length>0,
+            rate:document.querySelector('.rk-hero-rate')!==null,
             cards:cards.map(bounds),
             actions:[...document.querySelectorAll('.rk-room-actions a')].map(bounds),
             promo:promo&&bounds(promo),
@@ -31,7 +34,12 @@ async function checkPage(page, name, width, height) {
     const context=name+' @ '+width+'x'+height;
     assert.ok(result.documentWidth<=result.viewport+2,'Horizontal overflow: '+context+' '+JSON.stringify(result));
     assert.ok(result.hero.top>=result.header.bottom-1,'Header overlays hero: '+context);
-    assert.ok(result.nav.every(r=>r.width>0 && r.height>=38 && r.left>=-1 && r.right<=width+1),'Navigation links are clipped: '+context);
+    assert.ok(result.nav.every(r=>r.width>0 && r.height>=34 && r.left>=-1 && r.right<=width+1),'Navigation links are clipped: '+context);
+    assert.equal(result.rate,false,'Hero starting price still visible: '+context);
+    if(width<=820){
+        assert.equal(result.desktopVisible,false,'Desktop nav shown on mobile: '+context);
+        assert.ok(result.header.height<=72 && result.menu.height>=44 && result.menu.right<=result.contact.left+1,'Compact header wrong: '+context+' '+JSON.stringify(result));
+    }else assert.equal(result.desktopVisible,true,'Desktop nav unavailable: '+context);
     if (result.promo) {
         assert.ok(result.hero.bottom<=result.promo.top+1 && result.promo.bottom<=result.rooms.top+1,'Banner is incorrectly positioned: '+context);
         const b=result.banner;
@@ -51,7 +59,7 @@ async function checkPage(page, name, width, height) {
     for (const [engine,label] of [[chromium,'Chromium'],[webkit,'WebKit']]) {
         const browser=await engine.launch({headless:true,...(engine===chromium?{args:['--no-sandbox']}:{})});
         try {
-            for (const [width,height] of [[320,568],[390,844],[768,844],[1280,800],[1440,900]]) {
+            for (const [width,height] of [[320,568],[375,667],[390,844],[768,844],[1280,800],[1440,900]]) {
                 const page=await browser.newPage({viewport:{width,height},isMobile:width<=760,hasTouch:width<=760,deviceScaleFactor:1});
                 await page.route('**/*',async route=>{
                     const url=new URL(route.request().url());
@@ -72,7 +80,25 @@ async function checkPage(page, name, width, height) {
                     await page.goto(base+'/fixture/'+name+'.html');
                     await page.waitForLoadState('load');
                     await checkPage(page,name,width,height);
-                    await page.locator('.rk-nav a[href="#pilihan-kamar"]').click();
+                    if(width<=820){
+                        const menu=page.locator('#rk-mobile-menu');
+                        const trigger=menu.locator('summary');
+                        const links=menu.locator('nav a');
+                        assert.equal(await menu.evaluate(e=>e.open),false);
+                        await trigger.click();
+                        assert.equal(await menu.evaluate(e=>e.open),true);
+                        assert.deepEqual(await links.allTextContents(),['Pilihan kamar','Tentang','Lokasi','Blog']);
+                        const rects=await links.evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height,top:r.top,bottom:r.bottom}}));
+                        assert.ok(rects.every(r=>r.height>=44&&r.left>=-1&&r.right<=width+1&&r.top>=0&&r.bottom<=height+1),'Dropdown link clipped: '+JSON.stringify(rects));
+                        await page.keyboard.press('Escape');
+                        assert.equal(await menu.evaluate(e=>e.open),false);
+                        await trigger.click();
+                        await page.locator('.rk-hero-section h1').click({position:{x:5,y:5}});
+                        assert.equal(await menu.evaluate(e=>e.open),false);
+                        await trigger.click();
+                        await links.first().click();
+                        assert.equal(await menu.evaluate(e=>e.open),false);
+                    }else await page.locator('.rk-desktop-nav a[href="#pilihan-kamar"]').click();
                     await page.waitForFunction(()=>location.hash==='#pilihan-kamar');
                     const anchor=await page.locator('#pilihan-kamar').evaluate(el=>({top:el.getBoundingClientRect().top,header:document.querySelector('.rk-header').getBoundingClientRect().bottom}));
                     assert.ok(anchor.top>=anchor.header-2,'Sticky header hides target: '+label+' '+name+' '+width+' '+JSON.stringify(anchor));
@@ -83,7 +109,7 @@ async function checkPage(page, name, width, height) {
                     }
                     if(name==='home-redesign-unlinked') assert.equal(await page.locator('a.rk-promo-image').count(),0);
                 }
-                console.log(label+' homepage '+width+'x'+height+' — photos, promo aspect ratio, navigation, room cards and empty state OK');
+                console.log(label+' homepage '+width+'x'+height+' — photos, promo, compact dropdown, no hero rate, room cards and empty state OK');
                 await page.close();
             }
         }finally{await browser.close();}
