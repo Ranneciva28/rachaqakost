@@ -5,7 +5,14 @@
    into an implicit grid track; explicitly constrain every form label. */
 .admin label{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}
 .admin input,.admin select{min-width:0;max-width:100%}
-.admin select{text-overflow:ellipsis}
+.admin select{
+  -webkit-appearance:none;appearance:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  padding-right:34px;background-color:#fff;
+  background-image:linear-gradient(45deg,transparent 50%,#174e43 50%),linear-gradient(135deg,#174e43 50%,transparent 50%);
+  background-size:6px 6px;background-position:calc(100% - 16px) 50%,calc(100% - 10px) 50%;background-repeat:no-repeat
+}
+.admin label:has(> select){overflow:hidden;overflow:clip;overflow-clip-margin:4px}
+.admin select:focus-visible{outline:2px solid #174e43;outline-offset:-2px}
 .admin .stay-card form{min-width:0;max-width:100%}
 @media(max-width:850px){.admin-booking-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:650px){.admin .filters label{flex:1 1 100%;width:100%}.admin .filters button{width:100%}}
