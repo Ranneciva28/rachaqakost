@@ -33,7 +33,7 @@ class HomeController extends Controller
     public function category(RoomCategory $category, DailyBookingService $bookingService)
     {
         $settings=array_replace(WebsiteController::defaults(),AppSetting::whereIn('key',WebsiteController::SETTING_KEYS)->pluck('value','key')->all());
-        $category->load(['photos'=>fn($query)=>$query->metadata(),'rooms'=>fn($query)=>$query->orderBy('floor')->orderBy('number')]);
+        $category->load(['photos'=>fn($query)=>$query->metadata(),'thumbnail'=>fn($query)=>$query->metadata(),'rooms'=>fn($query)=>$query->orderBy('floor')->orderBy('number')]);
         $category->availableMonthlyIds = $bookingService->monthlyAvailableRooms($category)->pluck('id')->all();
         return view('category-facilities',compact('settings','category'));
     }

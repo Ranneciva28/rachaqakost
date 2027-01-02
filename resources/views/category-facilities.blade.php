@@ -7,7 +7,7 @@
     <title>Fasilitas {{ $category->name }} — RachaqaKost</title>
     @include('partials.branding-head')
     <link rel="stylesheet" href="{{ asset('assets/category-facilities.css') }}?v=20260907-gallery">
-    <link rel="stylesheet" href="{{ asset('assets/category-gallery.css') }}?v=20260907-contain">
+    <link rel="stylesheet" href="{{ asset('assets/category-gallery.css') }}?v=20270102-video">
 </head>
 <body>
 @php
@@ -32,6 +32,15 @@
 
     <section class="detail-layout">
         <div class="detail-gallery">
+            @if($category->mainVideoUrl())
+                <section class="category-main-video" id="video-utama" aria-labelledby="category-video-title">
+                    <h2 id="category-video-title">Video utama {{ $category->name }}</h2>
+                    <video controls playsinline preload="none" @if($category->thumbnail)poster="{{ route('media.public',$category->thumbnail) }}"@endif aria-label="Video kamar {{ $category->name }}">
+                        <source src="{{ $category->mainVideoUrl() }}" type="video/mp4">
+                        Browser Anda tidak dapat memutar video ini. <a href="{{ $category->mainVideoUrl() }}">Buka video</a>.
+                    </video>
+                </section>
+            @endif
             @if($category->photos->isNotEmpty())
                 @foreach($category->photos as $photo)<button type="button" class="detail-gallery-item {{ $loop->first?'detail-cover':'' }}" data-gallery-index="{{ $loop->index }}" data-gallery-src="{{ route('media.public',$photo) }}" data-gallery-alt="Foto {{ $loop->iteration }} kategori {{ $category->name }}"><img src="{{ route('media.public',$photo) }}" alt="Foto {{ $loop->iteration }} kategori {{ $category->name }}" loading="lazy"><span>Lihat foto</span></button>@endforeach
             @else

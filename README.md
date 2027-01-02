@@ -73,3 +73,12 @@ php artisan key:generate
 php artisan migrate --seed
 php artisan serve
 ```
+
+## Video utama kategori kamar (CyberPanel / MariaDB)
+
+Owner dapat mengunggah, mengganti, atau menghapus satu video MP4 per kategori di Homepage Editor. File disimpan di `storage/app/private/category-videos/` pada disk lokal, di luar document root. Database hanya menyimpan token/metadata. Pemutar tidak autoplay, dan endpoint Laravel mendukung byte ranges/HEAD.
+
+- Format: MP4, direkomendasikan H.264 + AAC, maksimal 50 MB per file pada aplikasi. Tidak ada transcoding otomatis.
+- Pastikan PHP 8.3 pada virtual host memiliki `upload_max_filesize` >= 50M dan `post_max_size` lebih besar (misalnya 64M), dan OpenLiteSpeed mengizinkan request sebesar itu.
+- User proses PHP harus dapat menulis ke `storage/app/private`. Jangan membuat direktori video dapat diakses langsung dari document root.
+- Backup SQL tidak memuat video karena video tersimpan di disk. Sertakan `storage/app/private/category-videos/` dalam backup filesystem yang konsisten dengan database. Pertahankan direktori tersebut saat deployment/restore; gunakan volume persisten bila memakai container.
