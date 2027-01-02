@@ -1,5 +1,5 @@
 @extends('blog.layout')
-@section('title')Panduan menginap di Cilegon | Blog Rachaqa Kost@if($posts->currentPage()>1) — Halaman {{ $posts->currentPage() }}@endif@endsection
+@section('title', 'Panduan menginap di Cilegon | Blog Rachaqa Kost'.($posts->currentPage()>1 ? ' — Halaman '.$posts->currentPage() : ''))
 @section('meta')
     <meta name="description" content="Panduan menginap, perjalanan, dan informasi lokasi di Cilegon bersama Rachaqa Kost.">
     <link rel="canonical" href="{{ $canonical }}">

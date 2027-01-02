@@ -13,7 +13,7 @@ return new class extends Migration {
             $table->string('title',160);
             $table->string('slug',140)->unique();
             $table->string('excerpt',350);
-            $table->text('body');
+            $table->mediumText('body');
             $table->string('seo_title',80)->nullable();
             $table->string('seo_description',180)->nullable();
             $table->foreignId('cover_media_id')->nullable()->constrained('media_files')->nullOnDelete();
