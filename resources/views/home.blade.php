@@ -10,7 +10,7 @@
     <meta property="og:title" content="Rachaqa Kost Cilegon">
     <meta property="og:description" content="{{ $settings['site_hero_subtitle'] }}">
     @include('partials.branding-head')
-    <link rel="stylesheet" href="{{ asset('assets/homepage-v2.css') }}?v=20270102-blog">
+    <link rel="stylesheet" href="{{ asset('assets/homepage-v2.css') }}?v=20270102-mobile-video">
     @if($showAnnouncement)
         <link rel="stylesheet" href="{{ asset('assets/announcement.css') }}?v=20261230">
     @endif
@@ -26,26 +26,11 @@
     };
     $featuredCategory = $categories->filter(fn($category) => $category->thumbnail !== null)->sortByDesc('monthly_price')->first();
     $featuredPhoto = $featuredCategory?->thumbnail ?? $hero;
-    $dailyFrom = $categories->filter(fn($category) => (float)$category->daily_price > 0)->min('daily_price');
     $facilities = collect(preg_split('/\r\n|\r|\n/', $settings['site_facilities']))->map(fn($facility) => trim($facility))->filter(fn($facility) => $facility !== '');
 @endphp
 
 <a class="rk-skip-link" href="#pilihan-kamar">Langsung ke pilihan kamar</a>
-<header class="rk-header">
-    <div class="rk-container rk-header-inner">
-        <a class="site-brand rk-brand" href="#top" aria-label="Rachaqa Kost — Beranda">
-            <span class="rk-brand-logo">@if($brandLogo)<img src="{{ route('media.public', $brandLogo) }}" alt="">@else R @endif</span>
-            <span class="rk-brand-name">Rachaqa<span>Kost</span></span>
-        </a>
-        <nav class="rk-nav" aria-label="Navigasi utama">
-            <a href="#pilihan-kamar">Pilihan kamar</a>
-            <a href="#tentang">Tentang</a>
-            <a href="#lokasi">Lokasi</a>
-            <a href="{{ route('blog.index') }}">Blog</a>
-        </nav>
-        <a class="rk-button rk-header-contact" href="{{ $wa() }}" target="_blank" rel="noopener noreferrer">WhatsApp <span aria-hidden="true">↗</span></a>
-    </div>
-</header>
+@include('partials.public-header', ['publicHome'=>true, 'publicWhatsapp'=>$wa()])
 
 <main>
     <section class="rk-hero-section" aria-labelledby="rk-hero-title">
@@ -58,12 +43,6 @@
                     <a class="rk-button rk-button-primary" href="#pilihan-kamar">Lihat pilihan kamar <span aria-hidden="true">↓</span></a>
                     <a class="rk-button rk-button-outline" href="{{ $wa() }}" target="_blank" rel="noopener noreferrer">Tanya admin <span aria-hidden="true">↗</span></a>
                 </div>
-                @if($dailyFrom !== null)
-                    <div class="rk-hero-rate">
-                        <span>Tarif harian mulai dari</span>
-                        <strong>Rp {{ number_format($dailyFrom, 0, ',', '.') }}<small> / malam</small></strong>
-                    </div>
-                @endif
             </div>
             @if($featuredPhoto)
                 <div class="rk-hero-visual {{ $featuredCategory && $hero ? 'rk-hero-composition' : '' }}">
@@ -121,13 +100,21 @@
                         $availableRooms = $category->rooms->whereIn('id', $category->availableMonthlyIds);
                         $availableCount = $availableRooms->count();
                         $floors = collect([1,2])->merge($category->rooms->pluck('floor'))->unique()->sort()->values();
+                        $videoUrl = $category->mainVideoUrl();
                     @endphp
                     <article class="rk-room" aria-labelledby="rk-category-{{ $category->id }}">
-                        <a class="rk-room-media" href="{{ route('categories.facilities', $category) }}" aria-label="Lihat fasilitas kamar {{ $category->name }}">
+                        <a class="rk-room-media{{ $videoUrl ? ' rk-room-video-trigger' : '' }}" href="{{ route('categories.facilities', $category) }}{{ $videoUrl ? '#video-utama' : '' }}"
+                           @if($videoUrl) data-room-video-url="{{ $videoUrl }}" data-room-video-title="Video kamar {{ $category->name }}" aria-haspopup="dialog" aria-label="Putar video kamar {{ $category->name }}"
+                           @else aria-label="Lihat fasilitas kamar {{ $category->name }}" @endif>
                             @if($category->thumbnail)
                                 <img src="{{ route('media.public', $category->thumbnail) }}" alt="Foto kamar {{ $category->name }}" loading="lazy" decoding="async">
                             @else
-                                <div class="rk-room-placeholder"><span>{{ $category->name }}</span><small>Foto kamar segera tersedia</small></div>
+                                <div class="rk-room-placeholder">
+                                    @unless($videoUrl)<span>{{ $category->name }}</span><small>Foto kamar segera tersedia</small>@endunless
+                                </div>
+                            @endif
+                            @if($videoUrl)
+                                <span class="rk-room-play" aria-hidden="true"><span class="rk-room-play-icon"></span></span>
                             @endif
                         </a>
                         <div class="rk-room-content">
@@ -243,8 +230,12 @@
         <a class="rk-back-top" href="#top">Kembali ke atas ↑</a>
     </div>
 </footer>
+@if($categories->contains(fn($category) => (bool) $category->main_video_token))
+    @include('partials.room-video-popup')
+@endif
 @if($showAnnouncement)
     @include('partials.announcement-popup')
 @endif
+<script src="{{ asset('assets/public-home-ui.js') }}?v=20270102" defer></script>
 </body>
 </html>

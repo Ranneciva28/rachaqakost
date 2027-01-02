@@ -58,6 +58,10 @@ class HomepageDesignTest extends TestCase
 
         $response = $this->get(route('home'))->assertOk()
             ->assertSee('homepage-v2.css')
+            ->assertSee('id="rk-mobile-menu"',false)
+            ->assertSeeInOrder(['class="rk-mobile-menu"','class="rk-mobile-links"','class="rk-button rk-header-contact"'],false)
+            ->assertDontSee('Tarif harian mulai dari')
+            ->assertDontSee('id="rk-room-video-dialog"',false)
             ->assertSee('Hunian pilihan untuk perjalanan Anda.')
             ->assertSee('Kamar terawat untuk menginap singkat maupun lama.')
             ->assertSee('Deskripsi properti dari admin.')

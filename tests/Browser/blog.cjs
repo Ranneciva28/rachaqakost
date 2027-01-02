@@ -30,7 +30,20 @@ const mime={'.css':'text/css','.js':'text/javascript'};
                     });
                     assert.ok(result.scroll<=result.viewport+2,label+' '+name+' '+width+' overflow '+JSON.stringify(result));
                     assert.ok(result.controls.every(r=>r.width>0&&r.left>=-1&&r.right<=width+1),label+' '+name+' '+width+' clipped controls '+JSON.stringify(result));
-                    if(name==='blog-index') await page.locator('.rk-blog-card h2 a').click({trial:true});
+                    if(name==='blog-index'){
+                        await page.locator('.rk-blog-card h2 a').click({trial:true});
+                        if(width<=820){
+                            const menu=page.locator('#rk-mobile-menu');
+                            await menu.locator('summary').click();
+                            assert.equal(await menu.evaluate(e=>e.open),true);
+                            assert.equal(await menu.locator('nav a').count(),4);
+                            const bounds=await menu.locator('nav a').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height};}));
+                            assert.ok(bounds.every(r=>r.left>=-1&&r.right<=width+1&&r.height>=44),'Open blog dropdown clipped: '+JSON.stringify(bounds));
+                            assert.equal(await menu.locator('nav a[aria-current=page]').innerText(),'Blog');
+                            await page.keyboard.press('Escape');
+                            assert.equal(await menu.evaluate(e=>e.open),false);
+                        }
+                    }
                     if(name==='blog-article'){
                         await page.locator('.rk-article-cta .rk-button-primary').click({trial:true});
                         await page.locator('.rk-article-cta .rk-button-outline').click({trial:true});
